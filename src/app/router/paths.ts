@@ -2,6 +2,7 @@
 export const paths = {
   root: '/',
   login: '/connexion',
+  profile: '/compte',
   changePassword: '/compte/mot-de-passe',
   designSystem: '/design-system',
 } as const;

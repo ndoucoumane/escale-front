@@ -8,8 +8,8 @@ import { useCurrentUser } from '@/features/auth/auth-context';
 import { formatDateTime } from '@/lib/format';
 import { paths } from '@/app/router/paths';
 
-/** Accueil provisoire (profil de l'utilisateur) : remplacé par le tableau de bord au lot FRONT 3. */
-export default function HomePage() {
+/** Profil de l'utilisateur connecté (`GET /auth/me`). */
+export default function ProfilePage() {
   const user = useCurrentUser();
 
   const details = [
@@ -25,13 +25,13 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title={`Bonjour, ${user.firstName}`} description="Bienvenue dans votre espace ESCALE." />
+      <PageHeader title="Mon profil" description="Informations de votre compte utilisateur ESCALE." />
 
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Mon profil</CardTitle>
-            <CardDescription>Informations de votre compte utilisateur.</CardDescription>
+            <CardTitle>Informations personnelles</CardTitle>
+            <CardDescription>Pour les modifier, contactez votre administrateur.</CardDescription>
           </div>
           <Button asChild variant="outline" size="sm">
             <Link to={paths.changePassword}>

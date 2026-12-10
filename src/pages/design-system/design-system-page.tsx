@@ -226,9 +226,9 @@ export default function DesignSystemPage() {
             <p className="font-display text-3xl font-semibold tracking-tight">
               Votre logistique, notre engagement.
             </p>
-            <p className="font-display text-xl font-semibold">Titre de section — Plus Jakarta Sans</p>
+            <p className="font-display text-xl font-semibold">Titre de section — Nunito</p>
             <p className="text-sm">
-              Texte courant — Inter. Une gestion plus simple, plus fluide et plus performante de vos
+              Texte courant — Source Sans 3. Une gestion plus simple, plus fluide et plus performante de vos
               opérations de transit et de logistique.
             </p>
             <p className="text-[13px] text-muted-foreground">

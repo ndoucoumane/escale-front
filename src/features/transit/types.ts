@@ -1,0 +1,174 @@
+import type { IsoDate, IsoInstant, Uuid } from '@/lib/api';
+import type { ClientSummary } from '@/features/clients/types';
+import type { UserSummary } from '@/features/users/types';
+
+export type DossierStatus =
+  'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'CLOSED' | 'CANCELLED';
+export type DossierType = 'IMPORT' | 'EXPORT' | 'TRANSIT' | 'OTHER';
+export type TransportMode = 'MARITIME' | 'AERIEN' | 'ROUTIER' | 'FERROVIAIRE' | 'MULTIMODAL' | 'OTHER';
+export type DossierPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type CustomsStatus = 'DRAFT' | 'LODGED' | 'UNDER_INSPECTION' | 'RELEASED' | 'REJECTED' | 'CANCELLED';
+export type BillOfLadingType = 'MASTER' | 'HOUSE' | 'OTHER';
+export type ContainerType = 'DRY' | 'REEFER' | 'OPEN_TOP' | 'FLAT_RACK' | 'TANK' | 'HIGH_CUBE' | 'OTHER';
+export type AssignmentRole = 'LEAD' | 'SUPPORT';
+
+/** Champs de tri acceptés par `GET /transit/dossiers`. */
+export type DossierSortField =
+  | 'dossierNumber'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'departureDate'
+  | 'arrivalDate'
+  | 'estimatedDeliveryDate'
+  | 'priorityRank';
+
+/** `TransitDossierResponse` */
+export interface TransitDossier {
+  id: Uuid;
+  dossierNumber: string;
+  client: ClientSummary;
+  dossierType: DossierType;
+  transportMode: TransportMode;
+  operationType: string | null;
+  subject: string;
+  goodsDescription: string | null;
+  originCountry: string | null;
+  destinationCountry: string | null;
+  portOfLoading: string | null;
+  portOfDischarge: string | null;
+  vesselName: string | null;
+  departureDate: IsoDate | null;
+  arrivalDate: IsoDate | null;
+  estimatedDeliveryDate: IsoDate | null;
+  actualDeliveryDate: IsoDate | null;
+  status: DossierStatus;
+  /** Statuts atteignables selon le cycle de vie (hors permissions). */
+  allowedTransitions: DossierStatus[];
+  priority: DossierPriority;
+  assignedUser: UserSummary | null;
+  /** Faux si le dossier est clôturé, annulé ou archivé. */
+  editable: boolean;
+  archived: boolean;
+  closedAt: IsoInstant | null;
+  archivedAt: IsoInstant | null;
+  notes: string | null;
+  createdBy: Uuid | null;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `DossierStatusHistoryResponse` */
+export interface DossierStatusHistoryEntry {
+  id: Uuid;
+  /** Null pour l'entrée de création du dossier. */
+  oldStatus: DossierStatus | null;
+  newStatus: DossierStatus;
+  reason: string | null;
+  changedBy: UserSummary | null;
+  changedAt: IsoInstant;
+}
+
+/** `TransitDossierSummaryResponse` */
+export interface TransitDossierSummary {
+  id: Uuid;
+  dossierNumber: string;
+  status: DossierStatus;
+  priority: DossierPriority;
+  client: ClientSummary;
+  activeAssignees: { user: UserSummary; role: AssignmentRole; since: IsoInstant }[];
+  declarations: { total: number; byStatus: Partial<Record<CustomsStatus, number>> };
+  billOfLadingCount: number;
+  containers: { count: number; totalGrossWeightKg: number | null; totalPackages: number };
+  lastStatusChange: { status: DossierStatus; changedAt: IsoInstant; changedBy: UserSummary | null } | null;
+  createdAt: IsoInstant;
+  closedAt: IsoInstant | null;
+  archived: boolean;
+}
+
+/** `CustomsDeclarationResponse` */
+export interface CustomsDeclaration {
+  id: Uuid;
+  dossierId: Uuid;
+  dossierNumber: string;
+  declarationNumber: string;
+  declarationDate: IsoDate | null;
+  customsOffice: string;
+  customsRegime: string | null;
+  customsStatus: CustomsStatus;
+  customsReference: string | null;
+  notes: string | null;
+  deletable: boolean;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `BillOfLadingResponse` */
+export interface BillOfLading {
+  id: Uuid;
+  dossierId: Uuid;
+  dossierNumber: string;
+  blNumber: string;
+  blType: BillOfLadingType;
+  shippingCompany: string | null;
+  vesselName: string | null;
+  portOfLoading: string | null;
+  portOfDischarge: string | null;
+  shipmentDate: IsoDate | null;
+  arrivalDate: IsoDate | null;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `ContainerResponse` */
+export interface Container {
+  id: Uuid;
+  containerNumber: string;
+  containerType: ContainerType;
+  sizeFeet: number;
+  tareWeightKg: number | null;
+  maxWeightKg: number | null;
+  createdAt: IsoInstant;
+}
+
+/** `DossierContainerResponse` : rattachement d'un conteneur à un dossier. */
+export interface DossierContainer {
+  id: Uuid;
+  dossierId: Uuid;
+  container: Container;
+  sealNumber: string | null;
+  goodsDescription: string | null;
+  grossWeightKg: number | null;
+  packageCount: number | null;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `ContainerDetailResponse` */
+export interface ContainerDetail {
+  container: Container;
+  usages: {
+    associationId: Uuid;
+    dossierId: Uuid;
+    dossierNumber: string;
+    dossierStatus: DossierStatus;
+    sealNumber: string | null;
+    attachedAt: IsoInstant;
+  }[];
+}
+
+/** `DossierAssignmentResponse` */
+export interface DossierAssignment {
+  id: Uuid;
+  dossierId: Uuid;
+  user: UserSummary;
+  roleInDossier: AssignmentRole;
+  assignedBy: UserSummary | null;
+  assignedAt: IsoInstant;
+  unassignedBy: UserSummary | null;
+  unassignedAt: IsoInstant | null;
+  active: boolean;
+}

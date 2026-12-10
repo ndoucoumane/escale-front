@@ -71,6 +71,9 @@
   --color-accent: #ddf2e5;
   --color-accent-foreground: #0d3b27;
 
+  /* Fond gris des visuels photo de marque (ex. image de la connexion), pour les prolonger sans raccord. */
+  --color-photo-backdrop: #eaeaea;
+
   --color-sidebar: #0d3b27;
   --color-sidebar-foreground: #cfe3d7;
   --color-sidebar-muted: #8fb09d;

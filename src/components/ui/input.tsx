@@ -9,7 +9,7 @@ export const inputBaseClass = cn(
   'aria-invalid:border-danger aria-invalid:focus-visible:border-danger aria-invalid:focus-visible:shadow-[0_0_0_1px_var(--color-danger)]',
 );
 
-export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends React.ComponentProps<'input'> {
   /** Icône affichée à gauche du champ. */
   leadingIcon?: React.ReactNode;
   /** Élément interactif à droite (ex. bouton d'affichage du mot de passe). */

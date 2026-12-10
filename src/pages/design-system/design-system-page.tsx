@@ -215,8 +215,8 @@ export default function DesignSystemPage() {
           <Card className="flex items-center gap-4 p-5">
             <span className="brand-rule" aria-hidden="true" />
             <p className="text-[13px] text-muted-foreground">
-              L'or se limite à de petits détails : filet décoratif, rappel de l'étoile. Jamais de bouton,
-              de grand fond, de navigation ni de statut doré.
+              L'or se limite à de petits détails : filet décoratif, rappel de l'étoile. Jamais de bouton, de
+              grand fond, de navigation ni de statut doré.
             </p>
           </Card>
         </Section>

@@ -13,6 +13,8 @@ export interface AuthContextValue {
   sessionEndedReason: ApiError | null;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
+  /** Permissions effectives de l'utilisateur connecté (vide sans session). */
+  permissions: ReadonlySet<string>;
   /** Vrai si l'utilisateur satisfait l'exigence ; l'API reste seule juge des droits. */
   can: (requirement: AccessRequirement | undefined) => boolean;
 }

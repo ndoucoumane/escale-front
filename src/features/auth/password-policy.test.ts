@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passwordPolicyError } from './password-policy';
+import { generatePassword, passwordPolicyError } from './password-policy';
 
 describe('passwordPolicyError', () => {
   it('accepte un mot de passe long et varié', () => {
@@ -24,5 +24,16 @@ describe('passwordPolicyError', () => {
 
   it("refuse un mot de passe contenant l'identifiant", () => {
     expect(passwordPolicyError('Moussa-secret-2026', 'moussa@escale.sn')).toMatch(/identifiant/);
+  });
+});
+
+describe('generatePassword', () => {
+  it('produit des mots de passe conformes et différents', () => {
+    const generated = Array.from({ length: 20 }, generatePassword);
+    for (const password of generated) {
+      expect(password).toMatch(/^[A-Za-z2-9]{4}(-[A-Za-z2-9]{4}){3}$/);
+      expect(passwordPolicyError(password, 'awa.diop@escale.sn')).toBeNull();
+    }
+    expect(new Set(generated).size).toBe(generated.length);
   });
 });

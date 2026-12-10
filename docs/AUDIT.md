@@ -80,7 +80,7 @@ Les lots suivent l'ordre du backend : un dossier exige un client existant et ses
 | FRONT 1 — Fondations | Projet, design tokens, composants, assets du logo, client API, erreurs, routage, tests | ✅ livré |
 | FRONT 2 — Authentification | Page de connexion, `AuthProvider` (restauration via refresh, `/me`), routes protégées, garde de permissions, déconnexion, changement de mot de passe | ✅ livré |
 | FRONT 3 — Layout et dashboard | Sidebar filtrée par permissions, header, fil d'Ariane, KPI (comptages réels), graphiques, derniers dossiers | ✅ livré (recherche globale reportée au lot Dossiers) |
-| FRONT 4 — Utilisateurs et rôles (backend LOT 2) | Utilisateurs : liste, création, modification, activation, rôles, réinitialisation du mot de passe. Rôles : liste, création, permissions | à venir |
+| FRONT 4 — Utilisateurs et rôles (backend LOT 2) | Utilisateurs : liste, création, modification, activation, rôles, réinitialisation du mot de passe. Rôles : liste, création, permissions | ✅ livré |
 | FRONT 5 — Clients (backend LOT 3) | Liste, recherche, création / modification, activation, contacts, dossiers du client | à venir |
 | FRONT 6 — Dossiers de transit (backend LOT 4) | Liste, filtres, recherche globale, création / modification, détail, cycle de vie, historique, archivage | à venir |
 | FRONT 7 — Douane, BL, conteneurs, affectations (backend LOT 5) | Onglets du dossier, recherches transverses par numéro, fiche conteneur | à venir |

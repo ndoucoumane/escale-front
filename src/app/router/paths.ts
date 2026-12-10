@@ -4,5 +4,14 @@ export const paths = {
   login: '/connexion',
   profile: '/compte',
   changePassword: '/compte/mot-de-passe',
+  users: '/utilisateurs',
+  userCreate: '/utilisateurs/nouveau',
+  userDetail: '/utilisateurs/:userId',
+  roles: '/roles',
+  roleCreate: '/roles/nouveau',
+  roleDetail: '/roles/:roleId',
   designSystem: '/design-system',
 } as const;
+
+export const userPath = (id: string) => `${paths.users}/${id}`;
+export const rolePath = (id: string) => `${paths.roles}/${id}`;

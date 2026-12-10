@@ -2,11 +2,7 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { inputBaseClass } from './input';
 
-export function Textarea({
-  className,
-  rows = 4,
-  ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, rows = 4, ...props }: React.ComponentProps<'textarea'>) {
   return (
     <textarea
       rows={rows}

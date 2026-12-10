@@ -1,9 +1,10 @@
 import * as React from 'react';
-import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const tones = {
   danger: { className: 'border-danger/20 bg-danger-soft text-danger', icon: AlertCircle },
+  warning: { className: 'border-warning/20 bg-warning-soft text-warning', icon: AlertTriangle },
   info: { className: 'border-brand-200 bg-brand-50 text-brand-900', icon: Info },
   success: { className: 'border-success/20 bg-success-soft text-success', icon: CheckCircle2 },
 } as const;

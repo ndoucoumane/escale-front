@@ -23,3 +23,20 @@ export function passwordPolicyError(password: string, email?: string): string | 
   }
   return null;
 }
+
+/** Caractères des mots de passe générés : sans 0/O, 1/l/I, pour une dictée sans ambiguïté. */
+const GENERATED_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+const GENERATED_GROUPS = 4;
+const GENERATED_GROUP_LENGTH = 4;
+
+/**
+ * Mot de passe aléatoire conforme à la politique (19 caractères, ex. « h7Kq-Wm3p-Zt9x-Ra4e »),
+ * à transmettre à l'utilisateur qui le changera depuis son profil.
+ */
+export function generatePassword(): string {
+  const values = crypto.getRandomValues(new Uint32Array(GENERATED_GROUPS * GENERATED_GROUP_LENGTH));
+  const chars = Array.from(values, (v) => GENERATED_ALPHABET[v % GENERATED_ALPHABET.length]);
+  return Array.from({ length: GENERATED_GROUPS }, (_, i) =>
+    chars.slice(i * GENERATED_GROUP_LENGTH, (i + 1) * GENERATED_GROUP_LENGTH).join(''),
+  ).join('-');
+}

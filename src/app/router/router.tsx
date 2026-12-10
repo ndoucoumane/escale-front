@@ -1,7 +1,8 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/app/layouts/app-shell';
 import type { RouteHandle } from '@/app/layouts/breadcrumb';
-import { GuestOnly, RequireAuth } from '@/features/auth/guards';
+import { GuestOnly, RequireAuth, RequirePermission } from '@/features/auth/guards';
+import { Permissions } from '@/features/auth/permissions';
 import { env } from '@/lib/env';
 import { NotFoundPage } from '@/pages/not-found-page';
 import { paths } from './paths';
@@ -58,6 +59,72 @@ export const router = createBrowserRouter([
                     handle: { crumb: 'Mot de passe' } satisfies RouteHandle,
                     lazy: async () => ({
                       Component: (await import('@/features/auth/pages/change-password-page')).default,
+                    }),
+                  },
+                ],
+              },
+              {
+                path: paths.users,
+                handle: { crumb: 'Utilisateurs' } satisfies RouteHandle,
+                element: <RequirePermission requirement={{ allOf: [Permissions.USER_READ] }} />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/users/pages/users-list-page')).default,
+                    }),
+                  },
+                  {
+                    path: paths.userCreate,
+                    handle: { crumb: 'Nouvel utilisateur' } satisfies RouteHandle,
+                    element: <RequirePermission requirement={{ allOf: [Permissions.USER_CREATE] }} />,
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/users/pages/user-create-page')).default,
+                        }),
+                      },
+                    ],
+                  },
+                  {
+                    path: paths.userDetail,
+                    handle: { crumb: 'Fiche utilisateur' } satisfies RouteHandle,
+                    lazy: async () => ({
+                      Component: (await import('@/features/users/pages/user-detail-page')).default,
+                    }),
+                  },
+                ],
+              },
+              {
+                path: paths.roles,
+                handle: { crumb: 'Rôles et permissions' } satisfies RouteHandle,
+                element: <RequirePermission requirement={{ allOf: [Permissions.ROLE_READ] }} />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/roles/pages/roles-list-page')).default,
+                    }),
+                  },
+                  {
+                    path: paths.roleCreate,
+                    handle: { crumb: 'Nouveau rôle' } satisfies RouteHandle,
+                    element: <RequirePermission requirement={{ allOf: [Permissions.ROLE_MANAGE] }} />,
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/roles/pages/role-form-page')).default,
+                        }),
+                      },
+                    ],
+                  },
+                  {
+                    path: paths.roleDetail,
+                    handle: { crumb: 'Détail du rôle' } satisfies RouteHandle,
+                    lazy: async () => ({
+                      Component: (await import('@/features/roles/pages/role-form-page')).default,
                     }),
                   },
                 ],

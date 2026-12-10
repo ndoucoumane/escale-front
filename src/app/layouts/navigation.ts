@@ -37,8 +37,18 @@ export const navigation: NavGroup[] = [
   {
     label: 'Administration',
     items: [
-      { label: 'Utilisateurs', icon: Users, requirement: { allOf: [Permissions.USER_READ] } },
-      { label: 'Rôles et permissions', icon: ShieldCheck, requirement: { allOf: [Permissions.ROLE_READ] } },
+      {
+        label: 'Utilisateurs',
+        icon: Users,
+        to: paths.users,
+        requirement: { allOf: [Permissions.USER_READ] },
+      },
+      {
+        label: 'Rôles et permissions',
+        icon: ShieldCheck,
+        to: paths.roles,
+        requirement: { allOf: [Permissions.ROLE_READ] },
+      },
     ],
   },
 ];

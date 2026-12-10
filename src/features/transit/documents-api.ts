@@ -1,6 +1,8 @@
-import { api, type IsoDate, type Page, type Uuid } from '@/lib/api';
+import { api, http, type IsoDate, type Page, type Uuid } from '@/lib/api';
 import type {
   AssignmentRole,
+  Attachment,
+  AttachmentOwnerType,
   BillOfLading,
   BillOfLadingType,
   Container,
@@ -91,6 +93,8 @@ export const documentKeys = {
   billsOfLading: (dossierId: Uuid) => ['dossiers', 'bills-of-lading', dossierId] as const,
   containers: (dossierId: Uuid) => ['dossiers', 'containers', dossierId] as const,
   fees: (dossierId: Uuid) => ['dossiers', 'fees', dossierId] as const,
+  attachments: (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+    ['attachments', ownerType, ownerId] as const,
   assignments: (dossierId: Uuid, includeHistory: boolean) =>
     ['dossiers', 'assignments', dossierId, includeHistory] as const,
   containerSearch: (number: string, page: number) => ['containers', 'search', number, page] as const,
@@ -98,6 +102,15 @@ export const documentKeys = {
 };
 
 const base = '/transit';
+
+/** Segment d'URL de l'élément propriétaire d'une pièce jointe. */
+const ATTACHMENT_OWNER_PATHS: Record<AttachmentOwnerType, string> = {
+  DECLARATION: 'declarations',
+  BILL_OF_LADING: 'bills-of-lading',
+  FEE: 'fees',
+};
+const attachmentsUrl = (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+  `${base}/${ATTACHMENT_OWNER_PATHS[ownerType]}/${ownerId}/attachments`;
 
 export const documentApi = {
   summary: (dossierId: Uuid) => api.get<TransitDossierSummary>(`${base}/dossiers/${dossierId}/summary`),
@@ -136,6 +149,19 @@ export const documentApi = {
     api.post<DossierFee>(`${base}/dossiers/${dossierId}/fees`, request),
   updateFee: (id: Uuid, request: FeeRequest) => api.put<DossierFee>(`${base}/fees/${id}`, request),
   deleteFee: (id: Uuid) => api.delete(`${base}/fees/${id}`),
+
+  attachments: (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+    api.get<Attachment[]>(attachmentsUrl(ownerType, ownerId)),
+  uploadAttachment: (ownerType: AttachmentOwnerType, ownerId: Uuid, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<Attachment>(attachmentsUrl(ownerType, ownerId), form);
+  },
+  deleteAttachment: (ownerType: AttachmentOwnerType, ownerId: Uuid, attachmentId: Uuid) =>
+    api.delete(`${attachmentsUrl(ownerType, ownerId)}/${attachmentId}`),
+  /** Contenu brut : la réponse n'est pas une enveloppe JSON. */
+  downloadAttachment: async (attachmentId: Uuid) =>
+    (await http.get<Blob>(`${base}/attachments/${attachmentId}/content`, { responseType: 'blob' })).data,
 
   assignments: (dossierId: Uuid, includeHistory: boolean) =>
     api.get<DossierAssignment[]>(`${base}/dossiers/${dossierId}/assignments`, { params: { includeHistory } }),

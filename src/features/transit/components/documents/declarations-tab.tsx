@@ -30,9 +30,11 @@ import { applyFieldErrors } from '@/lib/forms';
 import { CUSTOMS_CIRCUIT, CUSTOMS_CIRCUIT_HINTS, CUSTOMS_STATUS } from '../../constants';
 import { documentApi, documentKeys, type DeclarationRequest } from '../../documents-api';
 import type { CustomsCircuit, CustomsDeclaration, CustomsStatus } from '../../types';
+import { AttachmentList, AttachmentsField } from './attachments';
 import { DetailsSheet } from './details-sheet';
 import { DocumentCard } from './document-card';
 import { RowActions } from './row-actions';
+import { reportAttachmentFailures, useAttachmentDraft } from './use-attachment-draft';
 import { useInvalidateDocuments } from './use-invalidate-documents';
 
 const CUSTOMS_STATUSES = Object.keys(CUSTOMS_STATUS) as CustomsStatus[];
@@ -86,6 +88,7 @@ function DeclarationForm({
 }) {
   const invalidate = useInvalidateDocuments(dossierId);
   const [formError, setFormError] = React.useState<ApiError | null>(null);
+  const attachments = useAttachmentDraft('DECLARATION', declaration?.id ?? null);
   const mutation = useMutation({
     mutationFn: (request: DeclarationRequest) =>
       declaration
@@ -127,7 +130,7 @@ function DeclarationForm({
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await mutation.mutateAsync({
+      const saved = await mutation.mutateAsync({
         ...values,
         customsCircuit:
           values.customsStatus === 'DRAFT' || values.customsCircuit === NO_CIRCUIT
@@ -138,6 +141,7 @@ function DeclarationForm({
         customsReference: orNull(values.customsReference),
         notes: orNull(values.notes),
       });
+      reportAttachmentFailures(await attachments.commit(saved.id));
       onDone();
     } catch (error) {
       const apiError = toApiError(error);
@@ -261,6 +265,7 @@ function DeclarationForm({
           <FormField label="Notes" error={errors.notes?.message} className="sm:col-span-2">
             {(field) => <Textarea {...field} {...register('notes')} rows={3} />}
           </FormField>
+          <AttachmentsField draft={attachments} />
         </div>
       </DialogBody>
       <DialogFooter>
@@ -411,6 +416,11 @@ export function DeclarationsTab({ dossierId, canEdit }: { dossierId: string; can
                 { label: 'Créée le', value: formatDateTime(viewing.createdAt) },
                 { label: 'Modifiée le', value: formatDateTime(viewing.updatedAt) },
                 { label: 'Notes', value: viewing.notes, wide: true },
+                {
+                  label: 'Documents',
+                  value: <AttachmentList ownerType="DECLARATION" ownerId={viewing.id} />,
+                  wide: true,
+                },
               ]
             : []
         }

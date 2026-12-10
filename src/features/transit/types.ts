@@ -212,3 +212,17 @@ export interface DossierFee {
   updatedAt: IsoInstant;
   version: number;
 }
+
+export type AttachmentOwnerType = 'DECLARATION' | 'BILL_OF_LADING' | 'FEE';
+
+/** `AttachmentResponse` : PDF, PNG ou JPEG rattaché à une déclaration, un BL ou un frais. */
+export interface Attachment {
+  id: Uuid;
+  ownerType: AttachmentOwnerType;
+  ownerId: Uuid;
+  fileName: string;
+  contentType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  sizeBytes: number;
+  sha256: string;
+  createdAt: IsoInstant;
+}

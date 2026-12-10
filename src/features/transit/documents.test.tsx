@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MockAdapter from 'axios-mock-adapter';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from '@/lib/api/http-client';
 import { businessToday } from '@/lib/business-calendar';
 import { envelope, pageOf, problem, renderApp } from '@/test/render-app';
@@ -10,7 +10,7 @@ import { ContainersTab } from './components/documents/containers-tab';
 import { DeclarationsTab } from './components/documents/declarations-tab';
 import { FeesTab } from './components/documents/fees-tab';
 import { TeamTab } from './components/documents/team-tab';
-import type { BillOfLading, Container, CustomsDeclaration, DossierFee } from './types';
+import type { Attachment, BillOfLading, Container, CustomsDeclaration, DossierFee } from './types';
 
 const D = 'd-1';
 const routeFor = (element: React.ReactElement) => [{ path: '/', element }];
@@ -54,6 +54,20 @@ const fee = (overrides: Partial<DossierFee>): DossierFee => ({
   version: 2,
   ...overrides,
 });
+
+const attachment = (overrides: Partial<Attachment>): Attachment => ({
+  id: 'att-1',
+  ownerType: 'FEE',
+  ownerId: 'fee-1',
+  fileName: 'quittance.pdf',
+  contentType: 'application/pdf',
+  sizeBytes: 250_000,
+  sha256: '0'.repeat(64),
+  createdAt: '2026-12-01T10:00:00Z',
+  ...overrides,
+});
+
+const pdf = (name = 'quittance.pdf') => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
 
 /** Intl sépare les milliers et la devise par des espaces insécables. */
 const plain = (text: string | null | undefined) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ');
@@ -702,6 +716,116 @@ describe('Documents du dossier', () => {
     expect(within(sheet).queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ajouter' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Actions sur/ })).not.toBeInTheDocument();
+  });
+
+  it('envoie les documents joints une fois le frais enregistré', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([]));
+    apiMock.onPost(`/transit/dossiers/${D}/fees`).reply(201, envelope(fee({})));
+    apiMock.onPost('/transit/fees/fee-1/attachments').reply(201, envelope(attachment({})));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup({ applyAccept: false });
+    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.type(within(dialog).getByLabelText(/Montant/), '100000');
+    const input = within(dialog).getByLabelText('Choisir des documents');
+    await ue.upload(input, [pdf(), new File(['texte'], 'notes.txt', { type: 'text/plain' })]);
+
+    // Le fichier texte est écarté avant tout envoi ; le PDF attend l'enregistrement.
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'notes.txt : seuls les fichiers PDF, PNG et JPEG sont acceptés.',
+    );
+    expect(within(dialog).getByText('quittance.pdf')).toBeInTheDocument();
+    expect(within(dialog).getByText('À envoyer')).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le frais' }));
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(2));
+    const upload = apiMock.history.post[1];
+    expect(upload?.url).toBe('/transit/fees/fee-1/attachments');
+    expect((upload?.data as FormData).get('file')).toBeInstanceOf(File);
+    expect(((upload?.data as FormData).get('file') as File).name).toBe('quittance.pdf');
+  });
+
+  it('retire un document existant à l’enregistrement du BL', async () => {
+    const bl: BillOfLading = {
+      id: 'bl-1',
+      dossierId: D,
+      dossierNumber: 'ESC-2026-00001',
+      blNumber: 'MEDU1',
+      blType: 'MASTER',
+      blTypeOther: null,
+      shippingCompany: null,
+      vesselName: null,
+      portOfLoading: null,
+      portOfDischarge: null,
+      shipmentDate: null,
+      arrivalDate: null,
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+      version: 1,
+    };
+    apiMock.onGet(`/transit/dossiers/${D}/bills-of-lading`).reply(200, envelope([bl]));
+    apiMock
+      .onGet('/transit/bills-of-lading/bl-1/attachments')
+      .reply(
+        200,
+        envelope([attachment({ ownerType: 'BILL_OF_LADING', ownerId: 'bl-1', fileName: 'BL MEDU1.pdf' })]),
+      );
+    apiMock.onPut('/transit/bills-of-lading/bl-1').reply(200, envelope(bl));
+    apiMock.onDelete('/transit/bills-of-lading/bl-1/attachments/att-1').reply(204);
+    renderApp({
+      permissions: [],
+      routes: routeFor(<BillsOfLadingTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur MEDU1' }));
+    await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.click(await within(dialog).findByRole('button', { name: 'Retirer BL MEDU1.pdf' }));
+    expect(within(dialog).queryByText('BL MEDU1.pdf')).not.toBeInTheDocument();
+    // Rien n'est supprimé avant l'enregistrement.
+    expect(apiMock.history.delete).toHaveLength(0);
+
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(apiMock.history.delete).toHaveLength(1));
+    expect(apiMock.history.delete[0]?.url).toBe('/transit/bills-of-lading/bl-1/attachments/att-1');
+  });
+
+  it('télécharge un document depuis les détails de la déclaration', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/declarations`).reply(200, envelope([declaration({})]));
+    apiMock
+      .onGet('/transit/declarations/decl-1/attachments')
+      .reply(
+        200,
+        envelope([attachment({ ownerType: 'DECLARATION', ownerId: 'decl-1', fileName: 'DMC.pdf' })]),
+      );
+    apiMock.onGet('/transit/attachments/att-1/content').reply(200, new Blob(['%PDF-1.7']));
+    const createObjectURL = vi.fn(() => 'blob:document');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    renderApp({
+      permissions: [],
+      routes: routeFor(<DeclarationsTab dossierId={D} canEdit={false} />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByText('Dakar Port'));
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByText('DMC.pdf')).toBeInTheDocument();
+    await ue.click(within(sheet).getByRole('button', { name: 'Télécharger DMC.pdf' }));
+
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(createObjectURL).toHaveBeenCalled();
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("masque les ajouts quand le dossier n'est pas modifiable", async () => {

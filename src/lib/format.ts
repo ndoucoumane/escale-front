@@ -81,6 +81,13 @@ export function formatMoney(value: number | string | null | undefined, currency:
   }).format(number);
 }
 
+/** Taille de fichier lisible (« 820 Ko », « 2,4 Mo »). */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${formatNumber(bytes / 1024, 0)} Ko`;
+  return `${formatNumber(bytes / (1024 * 1024), 1)} Mo`;
+}
+
 /** Poids en kilogrammes (les DTO exposent des BigDecimal sérialisés en nombre). */
 export function formatWeightKg(value: number | string | null | undefined): string {
   const formatted = formatNumber(value);

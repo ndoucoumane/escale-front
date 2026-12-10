@@ -31,9 +31,11 @@ import { FEE_PAYMENT_STATUS, FEE_TYPE_HINTS, FEE_TYPE_LABELS } from '../../const
 import { parseDecimal } from '../../container-number';
 import { documentApi, documentKeys, type FeeRequest } from '../../documents-api';
 import type { DossierFee, FeePaymentStatus, FeeTotal, FeeType } from '../../types';
+import { AttachmentList, AttachmentsField } from './attachments';
 import { DetailsSheet } from './details-sheet';
 import { DocumentCard } from './document-card';
 import { RowActions } from './row-actions';
+import { reportAttachmentFailures, useAttachmentDraft } from './use-attachment-draft';
 import { useInvalidateDocuments } from './use-invalidate-documents';
 
 const FEE_TYPES = Object.keys(FEE_TYPE_LABELS) as FeeType[];
@@ -166,11 +168,12 @@ function FeeForm({
   });
   const feeType = useWatch({ control, name: 'feeType' });
   const paymentStatus = useWatch({ control, name: 'paymentStatus' });
+  const attachments = useAttachmentDraft('FEE', fee?.id ?? null);
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await mutation.mutateAsync({
+      const saved = await mutation.mutateAsync({
         feeType: values.feeType,
         feeTypeOther: values.feeType === 'OTHER' ? values.feeTypeOther : null,
         amount: parseDecimal(values.amount) ?? 0,
@@ -182,6 +185,7 @@ function FeeForm({
         paidDate: values.paymentStatus === 'PAID' ? orNull(values.paidDate) : null,
         notes: orNull(values.notes),
       });
+      reportAttachmentFailures(await attachments.commit(saved.id));
       onDone();
     } catch (error) {
       const apiError = toApiError(error);
@@ -340,6 +344,7 @@ function FeeForm({
           <FormField label="Notes" error={errors.notes?.message} className="sm:col-span-2">
             {(field) => <Textarea {...field} {...register('notes')} rows={3} />}
           </FormField>
+          <AttachmentsField draft={attachments} />
         </div>
       </DialogBody>
       <DialogFooter>
@@ -526,6 +531,11 @@ export function FeesTab({ dossierId, canEdit }: { dossierId: string; canEdit: bo
                 { label: 'Dossier', value: viewing.dossierNumber },
                 { label: 'Modifié le', value: formatDateTime(viewing.updatedAt) },
                 { label: 'Notes', value: viewing.notes, wide: true },
+                {
+                  label: 'Documents',
+                  value: <AttachmentList ownerType="FEE" ownerId={viewing.id} />,
+                  wide: true,
+                },
               ]
             : []
         }

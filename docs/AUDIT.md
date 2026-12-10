@@ -47,7 +47,7 @@ Réalisé le 10/12/2026 sur le backend `escale-transit/escale-backend` (LOT 1 à
 | « Se souvenir de moi » | Non pertinent : la session dure toujours 7 jours via cookie | Option `rememberMe` sur `/auth/login` (durée du cookie) si souhaité. |
 | KPI du dashboard | ⚠️ pas d'endpoint statistique | `GET /transit/dossiers/stats?from&to` (compte par statut, type, période). Provisoirement : comptages **exacts** via `totalElements` de recherches filtrées `size=1` (une requête par indicateur). |
 | Évolution des dossiers par période | ⚠️ idem | même endpoint `stats` avec regroupement mensuel. Provisoire : une requête `createdFrom/createdTo` par mois. |
-| Documents (fichiers) | ❌ hors périmètre backend | module `document` (upload, catégories, téléchargement). KPI « documents en attente » non affiché. |
+| Documents (fichiers) | ⚠️ pièces jointes des déclarations, BL et frais (migration V7 : PDF, PNG, JPEG, 10 Mo, 20 par élément) | Pas encore de GED transverse (catégories, documents du dossier ou du client). KPI « documents en attente » non affiché. |
 | Activité récente globale | ⚠️ historique par dossier uniquement | `GET /audit/events` ou `GET /transit/history?limit=`. Provisoire : derniers dossiers modifiés (`sort=updatedAt,desc`). |
 | Journal d'audit | ❌ | module `audit`. |
 | Notifications | ❌ | module `notification`. |
@@ -86,5 +86,5 @@ Les lots suivent l'ordre du backend : un dossier exige un client existant et ses
 | FRONT 5 — Clients (backend LOT 3) | Liste, recherche, création / modification, activation, contacts, dossiers du client | ✅ livré |
 | FRONT 6 — Dossiers de transit (backend LOT 4) | Liste, filtres, recherche globale, création / modification, détail, cycle de vie, historique, archivage | ✅ livré |
 | FRONT 7 — Douane, BL, conteneurs, affectations (backend LOT 5) | Onglets du dossier, recherches transverses par numéro, fiche conteneur | ✅ livré |
-| FRONT 8 — Frais et circuit douane (évolution backend V6) | Onglet « Frais » (saisie, règlement, totaux par devise), circuit douane des déclarations, carte « Frais » de la synthèse | ✅ livré |
+| FRONT 8 — Frais, circuit douane, pièces jointes (évolutions backend V6, V7) | Onglet « Frais » (saisie, règlement, totaux par devise), circuit douane des déclarations, carte « Frais » de la synthèse, documents joints aux déclarations, BL et frais | ✅ livré |
 | FRONT 9 — Finalisation (backend LOT 6) | Responsive, accessibilité, performance, parcours de bout en bout, documentation | à venir |

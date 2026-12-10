@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import MockAdapter from 'axios-mock-adapter';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { http } from '@/lib/api/http-client';
+import { businessToday } from '@/lib/business-calendar';
 import { envelope, pageOf, problem, renderApp } from '@/test/render-app';
 import { BillsOfLadingTab } from './components/documents/bills-of-lading-tab';
 import { ContainersTab } from './components/documents/containers-tab';
 import { DeclarationsTab } from './components/documents/declarations-tab';
+import { FeesTab } from './components/documents/fees-tab';
 import { TeamTab } from './components/documents/team-tab';
-import type { BillOfLading, Container, CustomsDeclaration } from './types';
+import type { BillOfLading, Container, CustomsDeclaration, DossierFee } from './types';
 
 const D = 'd-1';
 const routeFor = (element: React.ReactElement) => [{ path: '/', element }];
@@ -22,6 +24,7 @@ const declaration = (overrides: Partial<CustomsDeclaration>): CustomsDeclaration
   customsOffice: 'Dakar Port',
   customsRegime: 'C100',
   customsStatus: 'DRAFT',
+  customsCircuit: null,
   customsReference: null,
   notes: null,
   deletable: true,
@@ -30,6 +33,30 @@ const declaration = (overrides: Partial<CustomsDeclaration>): CustomsDeclaration
   version: 1,
   ...overrides,
 });
+
+const fee = (overrides: Partial<DossierFee>): DossierFee => ({
+  id: 'fee-1',
+  dossierId: D,
+  dossierNumber: 'ESC-2026-00001',
+  feeType: 'PORT_TAX',
+  feeTypeOther: null,
+  amount: 100000,
+  currency: 'XOF',
+  reference: 'Q-001',
+  payee: 'Port autonome de Dakar',
+  feeDate: '2026-12-01',
+  paymentStatus: 'TO_PAY',
+  paidDate: null,
+  notes: null,
+  deletable: true,
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-01T10:00:00Z',
+  version: 2,
+  ...overrides,
+});
+
+/** Intl sépare les milliers et la devise par des espaces insécables. */
+const plain = (text: string | null | undefined) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ');
 
 describe('Documents du dossier', () => {
   let apiMock: MockAdapter;
@@ -64,8 +91,56 @@ describe('Documents du dossier', () => {
       customsOffice: 'Dakar Port',
       customsRegime: null,
       customsStatus: 'DRAFT',
+      customsCircuit: null,
       customsReference: null,
       notes: null,
+    });
+  });
+
+  it('attribue le circuit douane à une déclaration déposée, jamais à un brouillon', async () => {
+    const lodged = declaration({ customsStatus: 'LODGED', deletable: false });
+    apiMock.onGet(`/transit/dossiers/${D}/declarations`).reply(200, envelope([lodged]));
+    apiMock.onPut('/transit/declarations/decl-1').reply(200, envelope({ ...lodged, customsCircuit: 'RED' }));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<DeclarationsTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur C2026-1234' }));
+    await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
+    const dialog = await screen.findByRole('dialog');
+    const circuit = within(dialog).getByLabelText(/Circuit douane/);
+    expect(circuit).toHaveTextContent('Non attribué');
+
+    await ue.click(circuit);
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'Non attribué',
+      'Circuit vert',
+      'Circuit jaune',
+      'Circuit rouge',
+    ]);
+    await ue.click(screen.getByRole('option', { name: 'Circuit rouge' }));
+    expect(within(dialog).getByText('Visite physique de la marchandise.')).toBeInTheDocument();
+
+    // Repasser en brouillon retire le circuit et verrouille le champ.
+    await ue.click(within(dialog).getByLabelText(/Statut douanier/));
+    await ue.click(await screen.findByRole('option', { name: 'Brouillon' }));
+    expect(within(dialog).getByLabelText(/Circuit douane/)).toBeDisabled();
+    expect(within(dialog).getByLabelText(/Circuit douane/)).toHaveTextContent('Non attribué');
+
+    await ue.click(within(dialog).getByLabelText(/Statut douanier/));
+    await ue.click(await screen.findByRole('option', { name: 'Déposée' }));
+    await ue.click(within(dialog).getByLabelText(/Circuit douane/));
+    await ue.click(await screen.findByRole('option', { name: 'Circuit rouge' }));
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
+      customsStatus: 'LODGED',
+      customsCircuit: 'RED',
+      version: 1,
     });
   });
 
@@ -474,6 +549,159 @@ describe('Documents du dossier', () => {
       initialPath: '/',
     });
     expect(await screen.findByRole('button', { name: 'Affecter' })).toBeInTheDocument();
+  });
+
+  it('ajoute un frais et affiche les totaux par devise', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).replyOnce(200, envelope([]));
+    apiMock.onPost(`/transit/dossiers/${D}/fees`).reply(201, envelope(fee({})));
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(
+      200,
+      envelope([
+        fee({}),
+        fee({
+          id: 'fee-2',
+          feeType: 'HANDLING',
+          amount: 50000.5,
+          paymentStatus: 'PAID',
+          paidDate: '2026-12-02',
+        }),
+      ]),
+    );
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    expect(await screen.findByText('Aucun frais')).toBeInTheDocument();
+    await ue.click(screen.getByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/Devise/)).toHaveValue('XOF');
+    await ue.click(within(dialog).getByLabelText(/Type de frais/));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'Facture BAD',
+      'Taxe de port',
+      'Manutention',
+      'BSC',
+      'Escorte',
+      'Brigade',
+      'Autre',
+    ]);
+    await ue.click(screen.getByRole('option', { name: 'Taxe de port' }));
+    await ue.type(within(dialog).getByLabelText(/Montant/), '100 000');
+    await ue.type(within(dialog).getByLabelText(/N° de facture/), 'Q-001');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le frais' }));
+
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toEqual({
+      feeType: 'PORT_TAX',
+      feeTypeOther: null,
+      amount: 100000,
+      currency: 'XOF',
+      reference: 'Q-001',
+      payee: null,
+      feeDate: null,
+      paymentStatus: 'TO_PAY',
+      paidDate: null,
+      notes: null,
+    });
+
+    // Totaux recalculés : 150 000,50 au total, 50 000,50 réglés, 100 000 restant.
+    const remaining = await screen.findByText('Reste à payer');
+    expect(plain(remaining.nextElementSibling?.textContent)).toBe('100 000 F CFA');
+    expect(plain(screen.getByText('Réglé', { selector: 'dt' }).nextElementSibling?.textContent)).toBe(
+      '50 000,50 F CFA',
+    );
+    expect(plain(screen.getByText(/^Total/).nextElementSibling?.textContent)).toBe('150 000,50 F CFA');
+  });
+
+  it('exige la précision du type « Autre » et la date de paiement d’un frais réglé', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([]));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.click(within(dialog).getByLabelText(/Type de frais/));
+    await ue.click(await screen.findByRole('option', { name: 'Autre' }));
+    await ue.type(within(dialog).getByLabelText(/Montant/), '0');
+    await ue.click(within(dialog).getByLabelText(/Statut de paiement/));
+    await ue.click(await screen.findByRole('option', { name: 'Réglé' }));
+    // Passer à « Réglé » fait apparaître la date de paiement, proposée à aujourd'hui.
+    expect(within(dialog).getByLabelText(/Date de paiement/)).toBeInTheDocument();
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le frais' }));
+
+    expect(await within(dialog).findByText('Précisez la nature du frais.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Le montant doit être positif.')).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+  });
+
+  it('règle un frais depuis le menu Actions et ne supprime que les frais à payer', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(
+      200,
+      envelope([
+        fee({}),
+        fee({
+          id: 'fee-2',
+          feeType: 'BSC',
+          paymentStatus: 'PAID',
+          paidDate: '2026-12-02',
+          deletable: false,
+        }),
+      ]),
+    );
+    apiMock.onPut('/transit/fees/fee-1').reply(200, envelope(fee({ paymentStatus: 'PAID' })));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur BSC' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Modifier']);
+    await ue.keyboard('{Escape}');
+
+    await ue.click(screen.getByRole('button', { name: 'Actions sur Taxe de port' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Marquer réglé',
+      'Modifier',
+      'Supprimer',
+    ]);
+    await ue.click(screen.getByRole('menuitem', { name: 'Marquer réglé' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Régler le frais' })).toBeInTheDocument();
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
+      paymentStatus: 'PAID',
+      paidDate: businessToday(),
+      amount: 100000,
+      version: 2,
+    });
+  });
+
+  it('affiche les frais en consultation seule sans menu Actions', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([fee({})]));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} canEdit={false} />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByText('Port autonome de Dakar'));
+    const sheet = await screen.findByRole('dialog');
+    expect(plain(within(sheet).getByText(/F CFA/).textContent)).toBe('100 000 F CFA');
+    expect(within(sheet).queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ajouter' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Actions sur/ })).not.toBeInTheDocument();
   });
 
   it("masque les ajouts quand le dossier n'est pas modifiable", async () => {

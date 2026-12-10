@@ -66,6 +66,21 @@ export function formatNumber(value: number | string | null | undefined, maximumF
   return new Intl.NumberFormat(LOCALE, { maximumFractionDigits }).format(number);
 }
 
+/** Montant dans sa devise (ex. « 150 000 FCFA » pour XOF) ; les devises ne s'additionnent jamais entre elles. */
+export function formatMoney(value: number | string | null | undefined, currency: string): string {
+  if (value === null || value === undefined || value === '') return EMPTY;
+  const number = typeof value === 'string' ? Number(value) : value;
+  if (Number.isNaN(number)) return EMPTY;
+  // Décimales seulement si le montant en a : le franc CFA n'en a pas, mais un montant saisi n'est jamais arrondi.
+  const fractionDigits = Number.isInteger(number) ? 0 : 2;
+  return new Intl.NumberFormat(LOCALE, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(number);
+}
+
 /** Poids en kilogrammes (les DTO exposent des BigDecimal sérialisés en nombre). */
 export function formatWeightKg(value: number | string | null | undefined): string {
   const formatted = formatNumber(value);

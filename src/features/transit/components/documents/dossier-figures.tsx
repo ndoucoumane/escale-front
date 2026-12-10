@@ -1,8 +1,8 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Container, FileText, Ship, Users } from 'lucide-react';
+import { Container, FileText, Receipt, Ship, Users } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatNumber, formatWeightKg } from '@/lib/format';
+import { formatMoney, formatNumber, formatWeightKg } from '@/lib/format';
 import { CUSTOMS_STATUS } from '../../constants';
 import { documentApi, documentKeys } from '../../documents-api';
 import type { CustomsStatus } from '../../types';
@@ -53,15 +53,20 @@ export function DossierFigures({
   if (summary.error) return null;
   if (!summary.data) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
           <Skeleton key={i} className="h-[86px] w-full rounded-xl" />
         ))}
       </div>
     );
   }
 
-  const { declarations, billOfLadingCount, containers, activeAssignees } = summary.data;
+  const { declarations, billOfLadingCount, containers, fees, activeAssignees } = summary.data;
+  const feeCount = fees.reduce((sum, total) => sum + total.count, 0);
+  const toPay = fees
+    .filter((total) => total.toPay > 0)
+    .map((total) => formatMoney(total.toPay, total.currency))
+    .join(' · ');
   const byStatus = Object.entries(declarations.byStatus)
     .filter(([, n]) => (n ?? 0) > 0)
     .map(([status, n]) => `${n} ${CUSTOMS_STATUS[status as CustomsStatus].label.toLowerCase()}`)
@@ -69,7 +74,7 @@ export function DossierFigures({
   const lead = activeAssignees.find((a) => a.role === 'LEAD');
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
       <Figure
         icon={<FileText />}
         label="Déclarations"
@@ -94,6 +99,13 @@ export function DossierFigures({
             : 'Aucun conteneur'
         }
         onOpen={() => onOpenTab('conteneurs')}
+      />
+      <Figure
+        icon={<Receipt />}
+        label="Frais"
+        value={feeCount}
+        detail={feeCount === 0 ? 'Aucun frais' : toPay ? `Reste à payer : ${toPay}` : 'Tout est réglé'}
+        onOpen={() => onOpenTab('frais')}
       />
       <Figure
         icon={<Users />}

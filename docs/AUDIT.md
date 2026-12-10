@@ -52,6 +52,8 @@ Réalisé le 10/12/2026 sur le backend `escale-transit/escale-backend` (LOT 1 à
 | Journal d'audit | ❌ | module `audit`. |
 | Notifications | ❌ | module `notification`. |
 | Recherche globale | ⚠️ partielle | Possible sur dossiers (numéro, déclaration, BL, conteneur) et clients (`q`). |
+| Frais du dossier (Facture BAD, taxe de port, manutention, BSC, escorte, brigade…) | ❌ absent du backend (vérifié sur `develop`, LOT 6) | module « frais / débours » : type de frais, montant, devise, n° de facture, payé ou non, par dossier. |
+| Circuit douane (vert, orange, rouge…) | ❌ absent de la déclaration | champ `customsCircuit` sur `CustomsDeclaration`. |
 | Fournisseurs, finances, stocks, entrepôts | ❌ | modules à venir. Masqués dans la navigation. |
 | Liste globale des conteneurs | ⚠️ recherche par numéro uniquement (`number` obligatoire) | `GET /transit/containers` paginé si une liste complète est souhaitée. |
 
@@ -83,5 +85,5 @@ Les lots suivent l'ordre du backend : un dossier exige un client existant et ses
 | FRONT 4 — Utilisateurs et rôles (backend LOT 2) | Utilisateurs : liste, création, modification, activation, rôles, réinitialisation du mot de passe. Rôles : liste, création, permissions | ✅ livré |
 | FRONT 5 — Clients (backend LOT 3) | Liste, recherche, création / modification, activation, contacts, dossiers du client | ✅ livré |
 | FRONT 6 — Dossiers de transit (backend LOT 4) | Liste, filtres, recherche globale, création / modification, détail, cycle de vie, historique, archivage | ✅ livré |
-| FRONT 7 — Douane, BL, conteneurs, affectations (backend LOT 5) | Onglets du dossier, recherches transverses par numéro, fiche conteneur | à venir |
+| FRONT 7 — Douane, BL, conteneurs, affectations (backend LOT 5) | Onglets du dossier, recherches transverses par numéro, fiche conteneur | ✅ livré |
 | FRONT 8 — Finalisation (backend LOT 6) | Responsive, accessibilité, performance, parcours de bout en bout, documentation | à venir |

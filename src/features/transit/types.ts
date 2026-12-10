@@ -111,6 +111,8 @@ export interface BillOfLading {
   dossierNumber: string;
   blNumber: string;
   blType: BillOfLadingType;
+  /** Précision du type lorsque `blType` vaut OTHER ; null sinon. */
+  blTypeOther: string | null;
   shippingCompany: string | null;
   vesselName: string | null;
   portOfLoading: string | null;

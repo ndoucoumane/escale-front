@@ -152,6 +152,26 @@ export const router = createBrowserRouter([
                 ],
               },
               {
+                path: paths.containers,
+                handle: { crumb: 'Conteneurs' } satisfies RouteHandle,
+                element: <RequirePermission requirement={{ allOf: [Permissions.TRANSIT_DOSSIER_READ] }} />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/transit/pages/containers-page')).default,
+                    }),
+                  },
+                  {
+                    path: paths.containerDetail,
+                    handle: { crumb: 'Fiche conteneur' } satisfies RouteHandle,
+                    lazy: async () => ({
+                      Component: (await import('@/features/transit/pages/container-detail-page')).default,
+                    }),
+                  },
+                ],
+              },
+              {
                 path: paths.clients,
                 handle: { crumb: 'Clients' } satisfies RouteHandle,
                 element: <RequirePermission requirement={{ allOf: [Permissions.CLIENT_READ] }} />,

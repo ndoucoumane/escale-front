@@ -3,10 +3,13 @@ import type {
   AssignmentRole,
   BillOfLadingType,
   ContainerType,
+  CustomsCircuit,
   CustomsStatus,
   DossierPriority,
   DossierStatus,
   DossierType,
+  FeePaymentStatus,
+  FeeType,
   TransportMode,
 } from './types';
 
@@ -38,6 +41,42 @@ export const CUSTOMS_STATUS: Record<CustomsStatus, StatusPresentation> = {
   RELEASED: { label: 'Mainlevée', tone: 'success' },
   REJECTED: { label: 'Rejetée', tone: 'danger' },
   CANCELLED: { label: 'Annulée', tone: 'muted' },
+};
+
+/** Circuit de dédouanement attribué par la douane après le dépôt de la déclaration. */
+export const CUSTOMS_CIRCUIT: Record<CustomsCircuit, StatusPresentation> = {
+  GREEN: { label: 'Circuit vert', tone: 'success' },
+  YELLOW: { label: 'Circuit jaune', tone: 'warning' },
+  RED: { label: 'Circuit rouge', tone: 'danger' },
+};
+
+/** Ce que chaque circuit implique, affiché sous le choix du circuit. */
+export const CUSTOMS_CIRCUIT_HINTS: Record<CustomsCircuit, string> = {
+  GREEN: 'Bon à enlever sans contrôle.',
+  YELLOW: 'Contrôle documentaire.',
+  RED: 'Visite physique de la marchandise.',
+};
+
+export const FEE_TYPE_LABELS: Record<FeeType, string> = {
+  BAD_INVOICE: 'Facture BAD',
+  PORT_TAX: 'Taxe de port',
+  HANDLING: 'Manutention',
+  BSC: 'BSC',
+  ESCORT: 'Escorte',
+  BRIGADE: 'Brigade',
+  OTHER: 'Autre',
+};
+
+/** Détail affiché sous le libellé court, pour les sigles du métier. */
+export const FEE_TYPE_HINTS: Partial<Record<FeeType, string>> = {
+  BAD_INVOICE: 'Bon à délivrer de la compagnie maritime',
+  BSC: 'Bordereau de suivi de cargaison',
+  ESCORT: 'Escorte douanière',
+};
+
+export const FEE_PAYMENT_STATUS: Record<FeePaymentStatus, StatusPresentation> = {
+  TO_PAY: { label: 'À payer', tone: 'warning' },
+  PAID: { label: 'Réglé', tone: 'success' },
 };
 
 export const DOSSIER_PRIORITY: Record<DossierPriority, StatusPresentation> = {

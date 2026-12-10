@@ -27,6 +27,7 @@ import { dossierApi, dossierKeys } from '../api';
 import { BillsOfLadingTab } from '../components/documents/bills-of-lading-tab';
 import { ContainersTab } from '../components/documents/containers-tab';
 import { DeclarationsTab } from '../components/documents/declarations-tab';
+import { FeesTab } from '../components/documents/fees-tab';
 import { DossierFigures } from '../components/documents/dossier-figures';
 import { TeamTab } from '../components/documents/team-tab';
 import { StatusChangeDialog } from '../components/status-change-dialog';
@@ -44,7 +45,7 @@ import type { DossierStatus, TransitDossier } from '../types';
 
 /** Transitions « vers l'avant », proposées en bouton principal ; les autres vont dans le menu. */
 const FORWARD: readonly DossierStatus[] = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
-const TABS = ['synthese', 'declarations', 'bl', 'conteneurs', 'equipe', 'historique'] as const;
+const TABS = ['synthese', 'declarations', 'bl', 'conteneurs', 'frais', 'equipe', 'historique'] as const;
 type Tab = (typeof TABS)[number];
 
 function Detail({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
@@ -189,6 +190,8 @@ export default function DossierDetailPage() {
   const others = transitions.filter((to) => to !== forward);
   // Déclarations, BL et conteneurs : dossier modifiable (ni clôturé, ni annulé, ni archivé).
   const canEditDocuments = current.editable && canUpdate;
+  // Frais : permission dédiée (le comptable les gère sans pouvoir modifier le reste du dossier).
+  const canEditFees = current.editable && can({ allOf: [Permissions.TRANSIT_FEE_MANAGE] });
   const openTab = (next: string) => setParams(next === 'synthese' ? {} : { onglet: next }, { replace: true });
   const canArchive =
     can({ allOf: [Permissions.TRANSIT_DOSSIER_ARCHIVE] }) &&
@@ -281,6 +284,7 @@ export default function DossierDetailPage() {
             <TabsTrigger value="declarations">Déclarations</TabsTrigger>
             <TabsTrigger value="bl">Connaissements</TabsTrigger>
             <TabsTrigger value="conteneurs">Conteneurs</TabsTrigger>
+            <TabsTrigger value="frais">Frais</TabsTrigger>
             <TabsTrigger value="equipe">Équipe</TabsTrigger>
             <TabsTrigger value="historique">Historique</TabsTrigger>
           </TabsList>
@@ -297,6 +301,9 @@ export default function DossierDetailPage() {
         </TabsContent>
         <TabsContent value="conteneurs" className="pt-6">
           <ContainersTab dossierId={current.id} canEdit={canEditDocuments} />
+        </TabsContent>
+        <TabsContent value="frais" className="pt-6">
+          <FeesTab dossierId={current.id} canEdit={canEditFees} />
         </TabsContent>
         <TabsContent value="equipe" className="pt-6">
           <TeamTab dossierId={current.id} editable={current.editable} />

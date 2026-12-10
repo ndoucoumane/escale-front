@@ -28,9 +28,11 @@ import { applyFieldErrors } from '@/lib/forms';
 import { BL_TYPE_LABELS, BL_TYPE_SHORT_LABELS } from '../../constants';
 import { documentApi, documentKeys, type BillOfLadingRequest } from '../../documents-api';
 import type { BillOfLading, BillOfLadingType } from '../../types';
+import { AttachmentList, AttachmentsField } from './attachments';
 import { DetailsSheet } from './details-sheet';
 import { DocumentCard } from './document-card';
 import { RowActions } from './row-actions';
+import { reportAttachmentFailures, useAttachmentDraft } from './use-attachment-draft';
 import { useInvalidateDocuments } from './use-invalidate-documents';
 
 const BL_TYPES = Object.keys(BL_TYPE_LABELS) as BillOfLadingType[];
@@ -113,11 +115,12 @@ function BillOfLadingForm({
   });
 
   const blType = useWatch({ control, name: 'blType' });
+  const attachments = useAttachmentDraft('BILL_OF_LADING', bl?.id ?? null);
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await mutation.mutateAsync({
+      const saved = await mutation.mutateAsync({
         blNumber: values.blNumber,
         blType: values.blType,
         blTypeOther: values.blType === 'OTHER' ? values.blTypeOther : null,
@@ -128,6 +131,7 @@ function BillOfLadingForm({
         shipmentDate: orNull(values.shipmentDate),
         arrivalDate: orNull(values.arrivalDate),
       });
+      reportAttachmentFailures(await attachments.commit(saved.id));
       onDone();
     } catch (error) {
       const apiError = toApiError(error);
@@ -237,6 +241,7 @@ function BillOfLadingForm({
           <FormField label="Date d'arrivée" error={errors.arrivalDate?.message}>
             {renderDate('arrivalDate')}
           </FormField>
+          <AttachmentsField draft={attachments} />
         </div>
       </DialogBody>
       <DialogFooter>
@@ -372,6 +377,11 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
                 { label: "Date d'arrivée", value: formatDate(viewing.arrivalDate) },
                 { label: 'Dossier', value: viewing.dossierNumber },
                 { label: 'Modifié le', value: formatDateTime(viewing.updatedAt) },
+                {
+                  label: 'Documents',
+                  value: <AttachmentList ownerType="BILL_OF_LADING" ownerId={viewing.id} />,
+                  wide: true,
+                },
               ]
             : []
         }

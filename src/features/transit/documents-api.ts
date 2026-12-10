@@ -1,15 +1,21 @@
-import { api, type IsoDate, type Page, type Uuid } from '@/lib/api';
+import { api, http, type IsoDate, type Page, type Uuid } from '@/lib/api';
 import type {
   AssignmentRole,
+  Attachment,
+  AttachmentOwnerType,
   BillOfLading,
   BillOfLadingType,
   Container,
   ContainerDetail,
   ContainerType,
+  CustomsCircuit,
   CustomsDeclaration,
   CustomsStatus,
   DossierAssignment,
   DossierContainer,
+  DossierFee,
+  FeePaymentStatus,
+  FeeType,
   TransitDossierSummary,
 } from './types';
 
@@ -20,6 +26,8 @@ export interface DeclarationRequest {
   customsOffice: string;
   customsRegime: string | null;
   customsStatus: CustomsStatus;
+  /** Interdit sur un brouillon (DRAFT). */
+  customsCircuit: CustomsCircuit | null;
   customsReference: string | null;
   notes: string | null;
   version?: number;
@@ -62,11 +70,31 @@ export interface UpdateContainerLoadRequest {
   version: number;
 }
 
+/** `DossierFeeRequest` (version en modification uniquement). */
+export interface FeeRequest {
+  feeType: FeeType;
+  /** Obligatoire pour OTHER ; le backend l'efface pour les autres types. */
+  feeTypeOther: string | null;
+  amount: number;
+  currency: string;
+  reference: string | null;
+  payee: string | null;
+  feeDate: IsoDate | null;
+  paymentStatus: FeePaymentStatus;
+  /** Obligatoire si PAID. */
+  paidDate: IsoDate | null;
+  notes: string | null;
+  version?: number;
+}
+
 export const documentKeys = {
   summary: (dossierId: Uuid) => ['dossiers', 'summary', dossierId] as const,
   declarations: (dossierId: Uuid) => ['dossiers', 'declarations', dossierId] as const,
   billsOfLading: (dossierId: Uuid) => ['dossiers', 'bills-of-lading', dossierId] as const,
   containers: (dossierId: Uuid) => ['dossiers', 'containers', dossierId] as const,
+  fees: (dossierId: Uuid) => ['dossiers', 'fees', dossierId] as const,
+  attachments: (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+    ['attachments', ownerType, ownerId] as const,
   assignments: (dossierId: Uuid, includeHistory: boolean) =>
     ['dossiers', 'assignments', dossierId, includeHistory] as const,
   containerSearch: (number: string, page: number) => ['containers', 'search', number, page] as const,
@@ -74,6 +102,15 @@ export const documentKeys = {
 };
 
 const base = '/transit';
+
+/** Segment d'URL de l'élément propriétaire d'une pièce jointe. */
+const ATTACHMENT_OWNER_PATHS: Record<AttachmentOwnerType, string> = {
+  DECLARATION: 'declarations',
+  BILL_OF_LADING: 'bills-of-lading',
+  FEE: 'fees',
+};
+const attachmentsUrl = (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+  `${base}/${ATTACHMENT_OWNER_PATHS[ownerType]}/${ownerId}/attachments`;
 
 export const documentApi = {
   summary: (dossierId: Uuid) => api.get<TransitDossierSummary>(`${base}/dossiers/${dossierId}/summary`),
@@ -106,6 +143,25 @@ export const documentApi = {
       params: { number, page, size, sort: 'containerNumber,asc' },
     }),
   container: (id: Uuid) => api.get<ContainerDetail>(`${base}/containers/${id}`),
+
+  fees: (dossierId: Uuid) => api.get<DossierFee[]>(`${base}/dossiers/${dossierId}/fees`),
+  addFee: (dossierId: Uuid, request: FeeRequest) =>
+    api.post<DossierFee>(`${base}/dossiers/${dossierId}/fees`, request),
+  updateFee: (id: Uuid, request: FeeRequest) => api.put<DossierFee>(`${base}/fees/${id}`, request),
+  deleteFee: (id: Uuid) => api.delete(`${base}/fees/${id}`),
+
+  attachments: (ownerType: AttachmentOwnerType, ownerId: Uuid) =>
+    api.get<Attachment[]>(attachmentsUrl(ownerType, ownerId)),
+  uploadAttachment: (ownerType: AttachmentOwnerType, ownerId: Uuid, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<Attachment>(attachmentsUrl(ownerType, ownerId), form);
+  },
+  deleteAttachment: (ownerType: AttachmentOwnerType, ownerId: Uuid, attachmentId: Uuid) =>
+    api.delete(`${attachmentsUrl(ownerType, ownerId)}/${attachmentId}`),
+  /** Contenu brut : la réponse n'est pas une enveloppe JSON. */
+  downloadAttachment: async (attachmentId: Uuid) =>
+    (await http.get<Blob>(`${base}/attachments/${attachmentId}/content`, { responseType: 'blob' })).data,
 
   assignments: (dossierId: Uuid, includeHistory: boolean) =>
     api.get<DossierAssignment[]>(`${base}/dossiers/${dossierId}/assignments`, { params: { includeHistory } }),

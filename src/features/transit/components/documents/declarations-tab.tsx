@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { FileText, Pencil, Trash2 } from 'lucide-react';
@@ -27,15 +27,20 @@ import { ErrorCodes, toApiError, type ApiError } from '@/lib/api';
 import { businessToday } from '@/lib/business-calendar';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { applyFieldErrors } from '@/lib/forms';
-import { CUSTOMS_STATUS } from '../../constants';
+import { CUSTOMS_CIRCUIT, CUSTOMS_CIRCUIT_HINTS, CUSTOMS_STATUS } from '../../constants';
 import { documentApi, documentKeys, type DeclarationRequest } from '../../documents-api';
-import type { CustomsDeclaration, CustomsStatus } from '../../types';
+import type { CustomsCircuit, CustomsDeclaration, CustomsStatus } from '../../types';
+import { AttachmentList, AttachmentsField } from './attachments';
 import { DetailsSheet } from './details-sheet';
 import { DocumentCard } from './document-card';
 import { RowActions } from './row-actions';
+import { reportAttachmentFailures, useAttachmentDraft } from './use-attachment-draft';
 import { useInvalidateDocuments } from './use-invalidate-documents';
 
 const CUSTOMS_STATUSES = Object.keys(CUSTOMS_STATUS) as CustomsStatus[];
+const CUSTOMS_CIRCUITS = Object.keys(CUSTOMS_CIRCUIT) as CustomsCircuit[];
+/** Valeur du sélecteur pour « pas encore attribué » (un Select Radix n'accepte pas de valeur vide). */
+const NO_CIRCUIT = 'NONE';
 const text = (max: number) => z.string().trim().max(max, `${max} caractères maximum.`);
 
 const declarationSchema = z.object({
@@ -54,6 +59,7 @@ const declarationSchema = z.object({
     .max(100, '100 caractères maximum.'),
   customsRegime: text(50),
   customsStatus: z.enum(CUSTOMS_STATUSES as [CustomsStatus, ...CustomsStatus[]]),
+  customsCircuit: z.enum([NO_CIRCUIT, ...CUSTOMS_CIRCUITS] as [string, ...string[]]),
   customsReference: text(100),
   notes: text(2000),
 });
@@ -64,6 +70,7 @@ const FIELDS = [
   'customsOffice',
   'customsRegime',
   'customsStatus',
+  'customsCircuit',
   'customsReference',
   'notes',
 ] as const;
@@ -81,6 +88,7 @@ function DeclarationForm({
 }) {
   const invalidate = useInvalidateDocuments(dossierId);
   const [formError, setFormError] = React.useState<ApiError | null>(null);
+  const attachments = useAttachmentDraft('DECLARATION', declaration?.id ?? null);
   const mutation = useMutation({
     mutationFn: (request: DeclarationRequest) =>
       declaration
@@ -98,6 +106,7 @@ function DeclarationForm({
     control,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<DeclarationValues>({
     resolver: zodResolver(declarationSchema),
@@ -107,21 +116,32 @@ function DeclarationForm({
       customsOffice: declaration?.customsOffice ?? '',
       customsRegime: declaration?.customsRegime ?? '',
       customsStatus: declaration?.customsStatus ?? 'DRAFT',
+      customsCircuit: declaration?.customsCircuit ?? NO_CIRCUIT,
       customsReference: declaration?.customsReference ?? '',
       notes: declaration?.notes ?? '',
     },
   });
 
+  // Le circuit est attribué par la douane après le dépôt : jamais sur un brouillon.
+  const status = useWatch({ control, name: 'customsStatus' });
+  const circuit = useWatch({ control, name: 'customsCircuit' });
+  const isDraft = status === 'DRAFT';
+
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await mutation.mutateAsync({
+      const saved = await mutation.mutateAsync({
         ...values,
+        customsCircuit:
+          values.customsStatus === 'DRAFT' || values.customsCircuit === NO_CIRCUIT
+            ? null
+            : (values.customsCircuit as CustomsCircuit),
         declarationDate: orNull(values.declarationDate),
         customsRegime: orNull(values.customsRegime),
         customsReference: orNull(values.customsReference),
         notes: orNull(values.notes),
       });
+      reportAttachmentFailures(await attachments.commit(saved.id));
       onDone();
     } catch (error) {
       const apiError = toApiError(error);
@@ -184,7 +204,13 @@ function DeclarationForm({
                 control={control}
                 name="customsStatus"
                 render={({ field: { value, onChange } }) => (
-                  <Select value={value} onValueChange={onChange}>
+                  <Select
+                    value={value}
+                    onValueChange={(next) => {
+                      onChange(next);
+                      if (next === 'DRAFT') setValue('customsCircuit', NO_CIRCUIT);
+                    }}
+                  >
                     <SelectTrigger {...field}>
                       <SelectValue />
                     </SelectTrigger>
@@ -200,12 +226,46 @@ function DeclarationForm({
               />
             )}
           </FormField>
+          <FormField
+            label="Circuit douane"
+            error={errors.customsCircuit?.message}
+            hint={
+              isDraft
+                ? 'Attribué par la douane après le dépôt de la déclaration.'
+                : circuit !== NO_CIRCUIT
+                  ? CUSTOMS_CIRCUIT_HINTS[circuit as CustomsCircuit]
+                  : undefined
+            }
+          >
+            {(field) => (
+              <Controller
+                control={control}
+                name="customsCircuit"
+                render={({ field: { value, onChange } }) => (
+                  <Select value={value} onValueChange={onChange} disabled={isDraft}>
+                    <SelectTrigger {...field}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_CIRCUIT}>Non attribué</SelectItem>
+                      {CUSTOMS_CIRCUITS.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {CUSTOMS_CIRCUIT[option].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            )}
+          </FormField>
           <FormField label="Référence douane" error={errors.customsReference?.message}>
             {(field) => <Input {...field} {...register('customsReference')} autoComplete="off" />}
           </FormField>
           <FormField label="Notes" error={errors.notes?.message} className="sm:col-span-2">
             {(field) => <Textarea {...field} {...register('notes')} rows={3} />}
           </FormField>
+          <AttachmentsField draft={attachments} />
         </div>
       </DialogBody>
       <DialogFooter>
@@ -258,6 +318,7 @@ export function DeclarationsTab({ dossierId, canEdit }: { dossierId: string; can
                 <TableHead>Bureau</TableHead>
                 <TableHead>Régime</TableHead>
                 <TableHead>Statut</TableHead>
+                <TableHead>Circuit</TableHead>
                 <TableHead>Référence</TableHead>
                 {canEdit && <TableHead className="w-20 text-right">Actions</TableHead>}
               </TableRow>
@@ -288,6 +349,13 @@ export function DeclarationsTab({ dossierId, canEdit }: { dossierId: string; can
                   <TableCell>{declaration.customsRegime ?? '—'}</TableCell>
                   <TableCell>
                     <StatusBadge status={declaration.customsStatus} presentation={CUSTOMS_STATUS} />
+                  </TableCell>
+                  <TableCell>
+                    {declaration.customsCircuit ? (
+                      <StatusBadge status={declaration.customsCircuit} presentation={CUSTOMS_CIRCUIT} />
+                    ) : (
+                      '—'
+                    )}
                   </TableCell>
                   <TableCell>{declaration.customsReference ?? '—'}</TableCell>
                   {canEdit && (
@@ -329,6 +397,17 @@ export function DeclarationsTab({ dossierId, canEdit }: { dossierId: string; can
                   label: 'Statut douanier',
                   value: <StatusBadge status={viewing.customsStatus} presentation={CUSTOMS_STATUS} />,
                 },
+                {
+                  label: 'Circuit douane',
+                  value: viewing.customsCircuit && (
+                    <span className="flex flex-col items-start gap-1">
+                      <StatusBadge status={viewing.customsCircuit} presentation={CUSTOMS_CIRCUIT} />
+                      <span className="text-xs text-muted-foreground">
+                        {CUSTOMS_CIRCUIT_HINTS[viewing.customsCircuit]}
+                      </span>
+                    </span>
+                  ),
+                },
                 { label: 'Date de déclaration', value: formatDate(viewing.declarationDate) },
                 { label: 'Bureau de douane', value: viewing.customsOffice },
                 { label: 'Régime douanier', value: viewing.customsRegime },
@@ -337,6 +416,11 @@ export function DeclarationsTab({ dossierId, canEdit }: { dossierId: string; can
                 { label: 'Créée le', value: formatDateTime(viewing.createdAt) },
                 { label: 'Modifiée le', value: formatDateTime(viewing.updatedAt) },
                 { label: 'Notes', value: viewing.notes, wide: true },
+                {
+                  label: 'Documents',
+                  value: <AttachmentList ownerType="DECLARATION" ownerId={viewing.id} />,
+                  wide: true,
+                },
               ]
             : []
         }

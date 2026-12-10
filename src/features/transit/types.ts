@@ -11,6 +11,9 @@ export type CustomsStatus = 'DRAFT' | 'LODGED' | 'UNDER_INSPECTION' | 'RELEASED'
 export type BillOfLadingType = 'MASTER' | 'HOUSE' | 'OTHER';
 export type ContainerType = 'DRY' | 'REEFER' | 'OPEN_TOP' | 'FLAT_RACK' | 'TANK' | 'HIGH_CUBE' | 'OTHER';
 export type AssignmentRole = 'LEAD' | 'SUPPORT';
+export type CustomsCircuit = 'GREEN' | 'YELLOW' | 'RED';
+export type FeeType = 'BAD_INVOICE' | 'PORT_TAX' | 'HANDLING' | 'BSC' | 'ESCORT' | 'BRIGADE' | 'OTHER';
+export type FeePaymentStatus = 'TO_PAY' | 'PAID';
 
 /** Champs de tri acceptés par `GET /transit/dossiers`. */
 export type DossierSortField =
@@ -80,10 +83,20 @@ export interface TransitDossierSummary {
   declarations: { total: number; byStatus: Partial<Record<CustomsStatus, number>> };
   billOfLadingCount: number;
   containers: { count: number; totalGrossWeightKg: number | null; totalPackages: number };
+  /** Par devise : les montants de devises différentes ne s'additionnent pas. */
+  fees: FeeTotal[];
   lastStatusChange: { status: DossierStatus; changedAt: IsoInstant; changedBy: UserSummary | null } | null;
   createdAt: IsoInstant;
   closedAt: IsoInstant | null;
   archived: boolean;
+}
+
+export interface FeeTotal {
+  currency: string;
+  count: number;
+  total: number;
+  paid: number;
+  toPay: number;
 }
 
 /** `CustomsDeclarationResponse` */
@@ -96,6 +109,8 @@ export interface CustomsDeclaration {
   customsOffice: string;
   customsRegime: string | null;
   customsStatus: CustomsStatus;
+  /** Attribué par la douane après le dépôt ; null tant que non attribué. */
+  customsCircuit: CustomsCircuit | null;
   customsReference: string | null;
   notes: string | null;
   deletable: boolean;
@@ -173,4 +188,41 @@ export interface DossierAssignment {
   unassignedBy: UserSummary | null;
   unassignedAt: IsoInstant | null;
   active: boolean;
+}
+
+/** `DossierFeeResponse` */
+export interface DossierFee {
+  id: Uuid;
+  dossierId: Uuid;
+  dossierNumber: string;
+  feeType: FeeType;
+  /** Précision lorsque feeType = OTHER ; null sinon. */
+  feeTypeOther: string | null;
+  amount: number;
+  currency: string;
+  reference: string | null;
+  payee: string | null;
+  feeDate: IsoDate | null;
+  paymentStatus: FeePaymentStatus;
+  paidDate: IsoDate | null;
+  notes: string | null;
+  /** Vrai tant que le frais n'est pas réglé. */
+  deletable: boolean;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+export type AttachmentOwnerType = 'DECLARATION' | 'BILL_OF_LADING' | 'FEE';
+
+/** `AttachmentResponse` : PDF, PNG ou JPEG rattaché à une déclaration, un BL ou un frais. */
+export interface Attachment {
+  id: Uuid;
+  ownerType: AttachmentOwnerType;
+  ownerId: Uuid;
+  fileName: string;
+  contentType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  sizeBytes: number;
+  sha256: string;
+  createdAt: IsoInstant;
 }

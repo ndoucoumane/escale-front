@@ -29,6 +29,7 @@ export const navigation: NavGroup[] = [
       {
         label: 'Dossiers de transit',
         icon: FolderKanban,
+        to: paths.dossiers,
         requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
       },
       {

@@ -45,3 +45,13 @@ export function recentMonths(count: number, now: Date = new Date()): CalendarMon
     };
   });
 }
+
+/** Date du jour `AAAA-MM-JJ` dans le fuseau métier. */
+export function businessToday(now: Date = new Date()): IsoDate {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}

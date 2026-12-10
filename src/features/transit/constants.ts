@@ -83,3 +83,45 @@ export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = {
   LEAD: 'Responsable principal',
   SUPPORT: 'Appui',
 };
+
+export const DOSSIER_TYPES: readonly DossierType[] = ['IMPORT', 'EXPORT', 'TRANSIT', 'OTHER'];
+export const TRANSPORT_MODES: readonly TransportMode[] = [
+  'MARITIME',
+  'AERIEN',
+  'ROUTIER',
+  'FERROVIAIRE',
+  'MULTIMODAL',
+  'OTHER',
+];
+export const DOSSIER_PRIORITIES: readonly DossierPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
+
+/** Libellé de l'action qui mène à un statut (bouton du cycle de vie). */
+export const STATUS_ACTION_LABELS: Record<DossierStatus, string> = {
+  DRAFT: 'Repasser en brouillon',
+  OPEN: 'Ouvrir le dossier',
+  IN_PROGRESS: 'Démarrer le traitement',
+  BLOCKED: 'Bloquer',
+  COMPLETED: 'Marquer terminé',
+  CLOSED: 'Clôturer',
+  CANCELLED: 'Annuler le dossier',
+};
+
+/**
+ * Règles de `DossierStatusPolicy` (backend) utiles à l'écran. Les transitions possibles, elles,
+ * sont fournies par l'API (`allowedTransitions`) : elles ne sont jamais recalculées ici.
+ */
+const isReopening = (from: DossierStatus, to: DossierStatus) => from === 'COMPLETED' && to === 'IN_PROGRESS';
+
+/** Blocage, annulation et réouverture exigent un motif. */
+export function statusChangeRequiresReason(from: DossierStatus, to: DossierStatus): boolean {
+  return to === 'BLOCKED' || to === 'CANCELLED' || isReopening(from, to);
+}
+
+/** Clôture, annulation et réouverture sont réservées aux détenteurs de TRANSIT_DOSSIER_CLOSE. */
+export function statusChangeRequiresClose(from: DossierStatus, to: DossierStatus): boolean {
+  return to === 'CLOSED' || to === 'CANCELLED' || isReopening(from, to);
+}
+
+export function statusActionLabel(from: DossierStatus, to: DossierStatus): string {
+  return isReopening(from, to) ? 'Rouvrir le dossier' : STATUS_ACTION_LABELS[to];
+}

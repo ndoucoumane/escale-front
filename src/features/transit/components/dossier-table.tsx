@@ -1,7 +1,9 @@
+import { Link, useNavigate } from 'react-router';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DOSSIER_PRIORITY, DOSSIER_STATUS, DOSSIER_TYPE_LABELS } from '@/features/transit/constants';
 import type { TransitDossier } from '@/features/transit/types';
+import { dossierPath } from '@/app/router/paths';
 import { formatDateTime, formatRelative } from '@/lib/format';
 
 interface DossierTableProps {
@@ -10,8 +12,9 @@ interface DossierTableProps {
   showClient?: boolean;
 }
 
-/** Tableau de dossiers (tableau de bord, fiche client). La fiche dossier arrive avec le lot « Dossiers ». */
+/** Tableau de dossiers (liste, tableau de bord, fiche client) ; chaque ligne ouvre la fiche du dossier. */
 export function DossierTable({ dossiers, showClient = true }: DossierTableProps) {
+  const navigate = useNavigate();
   return (
     <div className="overflow-x-auto">
       <Table>
@@ -27,9 +30,19 @@ export function DossierTable({ dossiers, showClient = true }: DossierTableProps)
         </TableHeader>
         <TableBody>
           {dossiers.map((dossier) => (
-            <TableRow key={dossier.id}>
+            <TableRow
+              key={dossier.id}
+              className="cursor-pointer"
+              onClick={() => navigate(dossierPath(dossier.id))}
+            >
               <TableCell>
-                <p className="tabular font-medium text-brand-800">{dossier.dossierNumber}</p>
+                <Link
+                  to={dossierPath(dossier.id)}
+                  className="tabular font-medium text-brand-800 hover:underline"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  {dossier.dossierNumber}
+                </Link>
                 <p className="max-w-64 truncate text-xs text-muted-foreground">{dossier.subject}</p>
               </TableCell>
               {showClient && (

@@ -31,7 +31,12 @@ export const navigation: NavGroup[] = [
         icon: FolderKanban,
         requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
       },
-      { label: 'Clients', icon: Building2, requirement: { allOf: [Permissions.CLIENT_READ] } },
+      {
+        label: 'Clients',
+        icon: Building2,
+        to: paths.clients,
+        requirement: { allOf: [Permissions.CLIENT_READ] },
+      },
     ],
   },
   {

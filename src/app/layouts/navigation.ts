@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Building2, FolderKanban, LayoutDashboard, ShieldCheck, Users } from 'lucide-react';
+import { Building2, Container, FolderKanban, LayoutDashboard, ShieldCheck, Users } from 'lucide-react';
 import { Permissions, type AccessRequirement } from '@/features/auth/permissions';
 import { paths } from '@/app/router/paths';
 
@@ -30,6 +30,12 @@ export const navigation: NavGroup[] = [
         label: 'Dossiers de transit',
         icon: FolderKanban,
         to: paths.dossiers,
+        requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
+      },
+      {
+        label: 'Conteneurs',
+        icon: Container,
+        to: paths.containers,
         requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
       },
       {

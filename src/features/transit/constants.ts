@@ -63,20 +63,32 @@ export const TRANSPORT_MODE_LABELS: Record<TransportMode, string> = {
   OTHER: 'Autre',
 };
 
+/** Libellés des types de BL : français, terme anglais du métier entre parenthèses (valeurs API inchangées). */
 export const BL_TYPE_LABELS: Record<BillOfLadingType, string> = {
-  MASTER: 'Master',
-  HOUSE: 'House',
+  MASTER: 'Connaissement principal (Master Bill of Lading)',
+  HOUSE: 'Connaissement maison (House Bill of Lading)',
   OTHER: 'Autre',
 };
 
-export const CONTAINER_TYPE_LABELS: Record<ContainerType, string> = {
-  DRY: 'Dry (standard)',
-  REEFER: 'Reefer (frigorifique)',
-  OPEN_TOP: 'Open top',
-  FLAT_RACK: 'Flat rack',
-  TANK: 'Citerne',
-  HIGH_CUBE: 'High cube',
+/** Forme courte, pour les badges des tableaux. */
+export const BL_TYPE_SHORT_LABELS: Record<BillOfLadingType, string> = {
+  MASTER: 'Principal (Master)',
+  HOUSE: 'Maison (House)',
   OTHER: 'Autre',
+};
+
+/**
+ * Libellés des types de conteneurs (`ContainerType` du backend) : français, terme anglais du métier entre
+ * parenthèses. Seuls ces libellés s'affichent ; les codes envoyés à l'API restent inchangés.
+ */
+export const CONTAINER_TYPE_LABELS: Record<ContainerType, string> = {
+  DRY: 'Conteneur standard (Dry)',
+  REEFER: 'Conteneur frigorifique (Reefer)',
+  OPEN_TOP: 'Conteneur à toit ouvert (Open Top)',
+  FLAT_RACK: 'Conteneur à plateau (Flat Rack)',
+  TANK: 'Conteneur-citerne (Tank)',
+  HIGH_CUBE: 'Conteneur grande hauteur (High Cube)',
+  OTHER: 'Autre type (Other)',
 };
 
 export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = {

@@ -24,6 +24,11 @@ import { clientPath, dossierEditPath } from '@/app/router/paths';
 import { countryName } from '@/lib/countries';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { dossierApi, dossierKeys } from '../api';
+import { BillsOfLadingTab } from '../components/documents/bills-of-lading-tab';
+import { ContainersTab } from '../components/documents/containers-tab';
+import { DeclarationsTab } from '../components/documents/declarations-tab';
+import { DossierFigures } from '../components/documents/dossier-figures';
+import { TeamTab } from '../components/documents/team-tab';
 import { StatusChangeDialog } from '../components/status-change-dialog';
 import { StatusHistory } from '../components/status-history';
 import { StatusTrack } from '../components/status-track';
@@ -39,7 +44,7 @@ import type { DossierStatus, TransitDossier } from '../types';
 
 /** Transitions « vers l'avant », proposées en bouton principal ; les autres vont dans le menu. */
 const FORWARD: readonly DossierStatus[] = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
-const TABS = ['synthese', 'historique'] as const;
+const TABS = ['synthese', 'declarations', 'bl', 'conteneurs', 'equipe', 'historique'] as const;
 type Tab = (typeof TABS)[number];
 
 function Detail({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
@@ -182,6 +187,9 @@ export default function DossierDetailPage() {
     (to) => transitions.includes(to) && !(current.status === 'COMPLETED' && to === 'IN_PROGRESS'),
   );
   const others = transitions.filter((to) => to !== forward);
+  // Déclarations, BL et conteneurs : dossier modifiable (ni clôturé, ni annulé, ni archivé).
+  const canEditDocuments = current.editable && canUpdate;
+  const openTab = (next: string) => setParams(next === 'synthese' ? {} : { onglet: next }, { replace: true });
   const canArchive =
     can({ allOf: [Permissions.TRANSIT_DOSSIER_ARCHIVE] }) &&
     !current.archived &&
@@ -266,16 +274,32 @@ export default function DossierDetailPage() {
           </p>
         )}
 
-      <Tabs
-        value={tab}
-        onValueChange={(next) => setParams(next === 'synthese' ? {} : { onglet: next }, { replace: true })}
-      >
-        <TabsList>
-          <TabsTrigger value="synthese">Synthèse</TabsTrigger>
-          <TabsTrigger value="historique">Historique</TabsTrigger>
-        </TabsList>
-        <TabsContent value="synthese" className="pt-6">
+      <Tabs value={tab} onValueChange={openTab}>
+        <div className="scrollbar-thin overflow-x-auto">
+          <TabsList>
+            <TabsTrigger value="synthese">Synthèse</TabsTrigger>
+            <TabsTrigger value="declarations">Déclarations</TabsTrigger>
+            <TabsTrigger value="bl">Connaissements</TabsTrigger>
+            <TabsTrigger value="conteneurs">Conteneurs</TabsTrigger>
+            <TabsTrigger value="equipe">Équipe</TabsTrigger>
+            <TabsTrigger value="historique">Historique</TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent value="synthese" className="space-y-6 pt-6">
+          <DossierFigures dossierId={current.id} onOpenTab={openTab} />
           <DossierSummary dossier={current} />
+        </TabsContent>
+        <TabsContent value="declarations" className="pt-6">
+          <DeclarationsTab dossierId={current.id} canEdit={canEditDocuments} />
+        </TabsContent>
+        <TabsContent value="bl" className="pt-6">
+          <BillsOfLadingTab dossierId={current.id} canEdit={canEditDocuments} />
+        </TabsContent>
+        <TabsContent value="conteneurs" className="pt-6">
+          <ContainersTab dossierId={current.id} canEdit={canEditDocuments} />
+        </TabsContent>
+        <TabsContent value="equipe" className="pt-6">
+          <TeamTab dossierId={current.id} editable={current.editable} />
         </TabsContent>
         <TabsContent value="historique" className="pt-6">
           <Card className="p-6">

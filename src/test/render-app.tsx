@@ -2,6 +2,7 @@ import * as React from 'react';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context';
 import { satisfies } from '@/features/auth/permissions';
 import type { CurrentUser } from '@/features/auth/types';
@@ -59,7 +60,9 @@ export function renderApp({ permissions, routes, initialPath }: RenderAppOptions
   const view = render(
     <QueryClientProvider client={queryClient}>
       <AuthContext.Provider value={auth}>
-        <RouterProvider router={router} />
+        <TooltipProvider>
+          <RouterProvider router={router} />
+        </TooltipProvider>
       </AuthContext.Provider>
     </QueryClientProvider>,
   );

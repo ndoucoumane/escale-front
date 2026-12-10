@@ -14,6 +14,8 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useCurrentUser } from '@/features/auth/auth-context';
 import { paths } from '@/app/router/paths';
+import { GlobalSearch } from '@/features/transit/components/global-search';
+import { Permissions } from '@/features/auth/permissions';
 import { Breadcrumb } from './breadcrumb';
 import { SidebarContent } from './sidebar';
 
@@ -58,6 +60,7 @@ function UserMenu() {
 /** Cadre des pages connectées : barre latérale (tiroir sur mobile), en-tête avec fil d'Ariane. */
 export function AppShell() {
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const { can } = useAuth();
 
   return (
     <div className="min-h-dvh bg-background lg:pl-72">
@@ -87,7 +90,14 @@ export function AppShell() {
             </Button>
             <Breadcrumb />
           </div>
-          <UserMenu />
+          <div className="flex flex-1 items-center justify-end gap-3">
+            {can({ allOf: [Permissions.TRANSIT_DOSSIER_READ] }) && (
+              <div className="hidden w-full max-w-sm md:block">
+                <GlobalSearch />
+              </div>
+            )}
+            <UserMenu />
+          </div>
         </div>
       </header>
 

@@ -97,6 +97,61 @@ export const router = createBrowserRouter([
                 ],
               },
               {
+                path: paths.dossiers,
+                handle: { crumb: 'Dossiers de transit' } satisfies RouteHandle,
+                element: <RequirePermission requirement={{ allOf: [Permissions.TRANSIT_DOSSIER_READ] }} />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/transit/pages/dossiers-list-page')).default,
+                    }),
+                  },
+                  {
+                    path: paths.dossierCreate,
+                    handle: { crumb: 'Nouveau dossier' } satisfies RouteHandle,
+                    element: (
+                      <RequirePermission requirement={{ allOf: [Permissions.TRANSIT_DOSSIER_CREATE] }} />
+                    ),
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/transit/pages/dossier-create-page')).default,
+                        }),
+                      },
+                    ],
+                  },
+                  {
+                    path: paths.dossierDetail,
+                    handle: { crumb: 'Fiche dossier' } satisfies RouteHandle,
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/transit/pages/dossier-detail-page')).default,
+                        }),
+                      },
+                      {
+                        path: paths.dossierEdit,
+                        handle: { crumb: 'Modification' } satisfies RouteHandle,
+                        element: (
+                          <RequirePermission requirement={{ allOf: [Permissions.TRANSIT_DOSSIER_UPDATE] }} />
+                        ),
+                        children: [
+                          {
+                            index: true,
+                            lazy: async () => ({
+                              Component: (await import('@/features/transit/pages/dossier-edit-page')).default,
+                            }),
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
                 path: paths.clients,
                 handle: { crumb: 'Clients' } satisfies RouteHandle,
                 element: <RequirePermission requirement={{ allOf: [Permissions.CLIENT_READ] }} />,

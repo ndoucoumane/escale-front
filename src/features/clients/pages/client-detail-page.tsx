@@ -211,7 +211,10 @@ export default function ClientDetailPage() {
         </TabsContent>
         {canSeeDossiers && (
           <TabsContent value="dossiers" className="pt-6">
-            <ClientDossiers clientId={current.id} />
+            <ClientDossiers
+              clientId={current.id}
+              canCreate={current.status === 'ACTIVE' && can({ allOf: [Permissions.TRANSIT_DOSSIER_CREATE] })}
+            />
           </TabsContent>
         )}
       </Tabs>

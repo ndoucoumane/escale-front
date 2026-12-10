@@ -1,0 +1,210 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import MockAdapter from 'axios-mock-adapter';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { http } from '@/lib/api/http-client';
+import { envelope, pageOf, Placeholder, problem, renderApp, testUser } from '@/test/render-app';
+import type { TransitDossier } from './types';
+import { GlobalSearch } from './components/global-search';
+import DossierCreatePage from './pages/dossier-create-page';
+import DossierDetailPage from './pages/dossier-detail-page';
+import DossiersListPage from './pages/dossiers-list-page';
+
+const AGENT = ['TRANSIT_DOSSIER_READ', 'TRANSIT_DOSSIER_CREATE', 'TRANSIT_DOSSIER_UPDATE', 'CLIENT_READ'];
+const MANAGER = [...AGENT, 'TRANSIT_DOSSIER_CLOSE', 'TRANSIT_DOSSIER_ARCHIVE', 'TRANSIT_DOSSIER_ASSIGN'];
+
+const dossier: TransitDossier = {
+  id: 'd-1',
+  dossierNumber: 'ESC-2026-00001',
+  client: { id: 'c-1', code: 'CLI-00001', companyName: 'Exemple Négoce SARL', status: 'ACTIVE' },
+  dossierType: 'IMPORT',
+  transportMode: 'MARITIME',
+  operationType: null,
+  subject: 'Importation de matériel agricole',
+  goodsDescription: null,
+  originCountry: 'CN',
+  destinationCountry: 'SN',
+  portOfLoading: 'Shanghai',
+  portOfDischarge: 'Dakar',
+  vesselName: null,
+  departureDate: null,
+  arrivalDate: null,
+  estimatedDeliveryDate: null,
+  actualDeliveryDate: null,
+  status: 'IN_PROGRESS',
+  allowedTransitions: ['BLOCKED', 'COMPLETED', 'CANCELLED'],
+  priority: 'NORMAL',
+  assignedUser: null,
+  editable: true,
+  archived: false,
+  closedAt: null,
+  archivedAt: null,
+  notes: null,
+  createdBy: null,
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-01T10:00:00Z',
+  version: 2,
+};
+
+const detailRoutes = [
+  { path: '/dossiers/:dossierId', element: <DossierDetailPage /> },
+  { path: '/dossiers/:dossierId/modifier', element: <Placeholder text="Modification" /> },
+];
+
+describe('Dossiers de transit', () => {
+  let apiMock: MockAdapter;
+
+  beforeEach(() => {
+    apiMock = new MockAdapter(http);
+    apiMock.onGet('/transit/dossiers/d-1/history').reply(200, envelope([]));
+  });
+
+  afterEach(() => apiMock.restore());
+
+  it('recherche par numéro de conteneur et parmi les archives', async () => {
+    apiMock.onGet('/transit/dossiers').reply(200, pageOf([dossier]));
+    renderApp({
+      permissions: AGENT,
+      routes: [{ path: '/dossiers', element: <DossiersListPage /> }],
+      initialPath: '/dossiers?champ=conteneur&q=CSQU&vue=archives',
+    });
+
+    expect(await screen.findByRole('link', { name: 'ESC-2026-00001' })).toBeInTheDocument();
+    const params = apiMock.history.get[0]?.params as Record<string, unknown>;
+    expect(params).toMatchObject({ containerNumber: 'CSQU', archived: true, sort: 'createdAt,desc' });
+    expect(params.dossierNumber).toBeUndefined();
+  });
+
+  it("exige le client et des dates cohérentes avant l'envoi", async () => {
+    renderApp({
+      permissions: AGENT,
+      routes: [{ path: '/dossiers/nouveau', element: <DossierCreatePage /> }],
+      initialPath: '/dossiers/nouveau',
+    });
+
+    const ue = userEvent.setup();
+    await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
+    // Départ aujourd'hui, arrivée la veille (le calendrier s'ouvre sur le jour courant).
+    await ue.click(screen.getByLabelText('Départ'));
+    await ue.keyboard('{Enter}');
+    await ue.click(screen.getByLabelText('Arrivée'));
+    await ue.keyboard('{ArrowLeft}{Enter}');
+    await ue.click(screen.getByRole('button', { name: 'Créer le dossier' }));
+
+    expect(await screen.findByText('Choisissez le client du dossier.')).toBeInTheDocument();
+    expect(screen.getByText("L'arrivée précède le départ.")).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+  });
+
+  it('crée un dossier pour un client présélectionné', async () => {
+    apiMock
+      .onGet('/clients/c-1')
+      .reply(200, envelope({ ...dossier.client, clientType: 'COMPANY', version: 1 }));
+    apiMock.onPost('/transit/dossiers').reply(201, envelope({ ...dossier, id: 'd-9' }));
+    renderApp({
+      permissions: AGENT,
+      routes: [
+        { path: '/dossiers/nouveau', element: <DossierCreatePage /> },
+        { path: '/dossiers/:dossierId', element: <Placeholder text="Dossier créé" /> },
+      ],
+      initialPath: '/dossiers/nouveau?client=c-1',
+    });
+
+    const ue = userEvent.setup();
+    await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
+    await ue.click(screen.getByRole('button', { name: 'Créer le dossier' }));
+
+    expect(await screen.findByText('Dossier créé')).toBeInTheDocument();
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
+      clientId: 'c-1',
+      subject: 'Import test',
+      dossierType: 'IMPORT',
+      priority: 'NORMAL',
+      originCountry: null,
+      departureDate: null,
+      assignedUserId: null,
+    });
+  });
+
+  it("réserve l'annulation aux responsables et exige un motif", async () => {
+    apiMock.onGet('/transit/dossiers/d-1').reply(200, envelope(dossier));
+    apiMock.onPatch('/transit/dossiers/d-1/status').reply(200, envelope({ ...dossier, status: 'CANCELLED' }));
+
+    const agent = renderApp({ permissions: AGENT, routes: detailRoutes, initialPath: '/dossiers/d-1' });
+    const ue = userEvent.setup();
+    expect(await screen.findByRole('button', { name: 'Marquer terminé' })).toBeInTheDocument();
+    await ue.click(screen.getByRole('button', { name: /Autres actions/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Annuler le dossier' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Bloquer' })).toBeInTheDocument();
+    agent.unmount();
+
+    renderApp({ permissions: MANAGER, routes: detailRoutes, initialPath: '/dossiers/d-1' });
+    await ue.click(await screen.findByRole('button', { name: /Autres actions/ }));
+    await ue.click(screen.getByRole('menuitem', { name: 'Annuler le dossier' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.click(within(dialog).getByRole('button', { name: 'Confirmer' }));
+    expect(
+      await within(dialog).findByText('Le motif est obligatoire pour cette action.'),
+    ).toBeInTheDocument();
+
+    await ue.type(within(dialog).getByLabelText(/Motif/), 'Client défaillant');
+    await ue.click(within(dialog).getByRole('button', { name: 'Confirmer' }));
+    await waitFor(() => expect(apiMock.history.patch).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.patch[0]?.data as string)).toEqual({
+      status: 'CANCELLED',
+      reason: 'Client défaillant',
+      version: 2,
+    });
+  });
+
+  it("propose l'archivage d'un dossier clôturé, sans modification", async () => {
+    apiMock
+      .onGet('/transit/dossiers/d-1')
+      .reply(200, envelope({ ...dossier, status: 'CLOSED', allowedTransitions: [], editable: false }));
+    renderApp({ permissions: MANAGER, routes: detailRoutes, initialPath: '/dossiers/d-1' });
+
+    expect(await screen.findByRole('button', { name: 'Archiver' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Modifier/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Autres actions/ })).not.toBeInTheDocument();
+  });
+
+  it('ouvre directement un dossier depuis la recherche globale, sinon filtre la liste', async () => {
+    apiMock.onGet('/transit/dossiers/reference/ESC-2026-00001').reply(200, envelope(dossier));
+    apiMock
+      .onGet('/transit/dossiers/reference/00042')
+      .reply(404, problem(404, 'RESOURCE_NOT_FOUND', 'Introuvable'));
+    const { router } = renderApp({
+      permissions: AGENT,
+      routes: [
+        { path: '/', element: <GlobalSearch /> },
+        { path: '/dossiers/:dossierId', element: <Placeholder text="Fiche" /> },
+        { path: '/dossiers', element: <Placeholder text="Liste" /> },
+      ],
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.type(screen.getByRole('searchbox'), 'esc-2026-00001{Enter}');
+    expect(await screen.findByText('Fiche')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/dossiers/d-1');
+
+    await router.navigate('/');
+    await ue.type(await screen.findByRole('searchbox'), '00042{Enter}');
+    expect(await screen.findByText('Liste')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?q=00042');
+  });
+
+  it('se désigne responsable à la création sans droit d’affectation', async () => {
+    renderApp({
+      permissions: AGENT,
+      routes: [{ path: '/dossiers/nouveau', element: <DossierCreatePage /> }],
+      initialPath: '/dossiers/nouveau',
+    });
+    await userEvent.setup().click(await screen.findByLabelText('Responsable principal'));
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Non désigné',
+      `${testUser.firstName} ${testUser.lastName} (moi)`,
+    ]);
+  });
+});

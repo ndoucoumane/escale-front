@@ -76,7 +76,7 @@ Réalisé le 10/12/2026 sur le backend `escale-transit/escale-backend` (LOT 1 à
 | Lot | Contenu | État |
 |---|---|---|
 | FRONT 1 — Fondations | Projet, design tokens, composants, assets du logo, client API, erreurs, routage, tests | ✅ livré |
-| FRONT 2 — Authentification | Page de connexion, `AuthProvider` (restauration via refresh, `/me`), routes protégées, garde de permissions, déconnexion, changement de mot de passe | à venir |
+| FRONT 2 — Authentification | Page de connexion, `AuthProvider` (restauration via refresh, `/me`), routes protégées, garde de permissions, déconnexion, changement de mot de passe | ✅ livré |
 | FRONT 3 — Layout et dashboard | Sidebar filtrée par permissions, header, fil d'Ariane, KPI (comptages réels), graphiques, derniers dossiers | à venir |
 | FRONT 4 — Transit | Liste, filtres, création / modification, détail à onglets, cycle de vie, historique, déclarations, BL, conteneurs, affectations | à venir |
 | FRONT 5 — Clients | Clients et contacts ; documents dès que le backend expose le module | à venir |

@@ -10,10 +10,7 @@ export const DialogClose = DialogPrimitive.Close;
 export function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
   return (
     <DialogPrimitive.Overlay
-      className={cn(
-        'fixed inset-0 z-50 bg-brand-950/40 data-[state=open]:animate-fade-in',
-        className,
-      )}
+      className={cn('fixed inset-0 z-50 bg-brand-950/40 data-[state=open]:animate-fade-in', className)}
       {...props}
     />
   );

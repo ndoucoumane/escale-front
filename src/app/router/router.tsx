@@ -97,6 +97,57 @@ export const router = createBrowserRouter([
                 ],
               },
               {
+                path: paths.clients,
+                handle: { crumb: 'Clients' } satisfies RouteHandle,
+                element: <RequirePermission requirement={{ allOf: [Permissions.CLIENT_READ] }} />,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/clients/pages/clients-list-page')).default,
+                    }),
+                  },
+                  {
+                    path: paths.clientCreate,
+                    handle: { crumb: 'Nouveau client' } satisfies RouteHandle,
+                    element: <RequirePermission requirement={{ allOf: [Permissions.CLIENT_CREATE] }} />,
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/clients/pages/client-create-page')).default,
+                        }),
+                      },
+                    ],
+                  },
+                  {
+                    path: paths.clientDetail,
+                    handle: { crumb: 'Fiche client' } satisfies RouteHandle,
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/clients/pages/client-detail-page')).default,
+                        }),
+                      },
+                      {
+                        path: paths.clientEdit,
+                        handle: { crumb: 'Modification' } satisfies RouteHandle,
+                        element: <RequirePermission requirement={{ allOf: [Permissions.CLIENT_UPDATE] }} />,
+                        children: [
+                          {
+                            index: true,
+                            lazy: async () => ({
+                              Component: (await import('@/features/clients/pages/client-edit-page')).default,
+                            }),
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
                 path: paths.roles,
                 handle: { crumb: 'Rôles et permissions' } satisfies RouteHandle,
                 element: <RequirePermission requirement={{ allOf: [Permissions.ROLE_READ] }} />,

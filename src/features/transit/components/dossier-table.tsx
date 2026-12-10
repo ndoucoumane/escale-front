@@ -4,15 +4,21 @@ import { DOSSIER_PRIORITY, DOSSIER_STATUS, DOSSIER_TYPE_LABELS } from '@/feature
 import type { TransitDossier } from '@/features/transit/types';
 import { formatDateTime, formatRelative } from '@/lib/format';
 
-/** Derniers dossiers modifiés (la fiche dossier arrive avec le lot « Dossiers »). */
-export function RecentDossiers({ dossiers }: { dossiers: TransitDossier[] }) {
+interface DossierTableProps {
+  dossiers: TransitDossier[];
+  /** Masquée dans la fiche d'un client, où elle serait redondante. */
+  showClient?: boolean;
+}
+
+/** Tableau de dossiers (tableau de bord, fiche client). La fiche dossier arrive avec le lot « Dossiers ». */
+export function DossierTable({ dossiers, showClient = true }: DossierTableProps) {
   return (
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>Dossier</TableHead>
-            <TableHead>Client</TableHead>
+            {showClient && <TableHead>Client</TableHead>}
             <TableHead>Type</TableHead>
             <TableHead>Statut</TableHead>
             <TableHead>Priorité</TableHead>
@@ -26,7 +32,9 @@ export function RecentDossiers({ dossiers }: { dossiers: TransitDossier[] }) {
                 <p className="tabular font-medium text-brand-800">{dossier.dossierNumber}</p>
                 <p className="max-w-64 truncate text-xs text-muted-foreground">{dossier.subject}</p>
               </TableCell>
-              <TableCell className="max-w-48 truncate">{dossier.client.companyName}</TableCell>
+              {showClient && (
+                <TableCell className="max-w-48 truncate">{dossier.client.companyName}</TableCell>
+              )}
               <TableCell>{DOSSIER_TYPE_LABELS[dossier.dossierType]}</TableCell>
               <TableCell>
                 <StatusBadge status={dossier.status} presentation={DOSSIER_STATUS} />

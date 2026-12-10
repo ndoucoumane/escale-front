@@ -8,9 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth, useCurrentUser } from '@/features/auth/auth-context';
 import { Permissions } from '@/features/auth/permissions';
+import { DossierTable } from '@/features/transit/components/dossier-table';
 import { formatNumber } from '@/lib/format';
 import { MonthlyCreationsChart } from './components/monthly-creations-chart';
-import { RecentDossiers } from './components/recent-dossiers';
 import { StatusBreakdown } from './components/status-breakdown';
 import {
   MONTHS_SHOWN,
@@ -152,7 +152,7 @@ export default function DashboardPage() {
               <ErrorState error={recent.error} onRetry={() => void recent.refetch()} />
             ) : recent.data ? (
               recent.data.content.length > 0 ? (
-                <RecentDossiers dossiers={recent.data.content} />
+                <DossierTable dossiers={recent.data.content} />
               ) : (
                 <EmptyState
                   className="py-12"

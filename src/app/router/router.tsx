@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/app/layouts/app-shell';
+import type { RouteHandle } from '@/app/layouts/breadcrumb';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { env } from '@/lib/env';
 import { NotFoundPage } from '@/pages/not-found-page';
@@ -37,13 +38,29 @@ export const router = createBrowserRouter([
           {
             element: <AppShell />,
             children: [
-              // LOT FRONT 3 : l'accueil deviendra le tableau de bord.
-              { index: true, lazy: async () => ({ Component: (await import('@/pages/home-page')).default }) },
               {
-                path: paths.changePassword,
+                index: true,
+                handle: { crumb: 'Tableau de bord' } satisfies RouteHandle,
                 lazy: async () => ({
-                  Component: (await import('@/features/auth/pages/change-password-page')).default,
+                  Component: (await import('@/features/dashboard/dashboard-page')).default,
                 }),
+              },
+              {
+                path: paths.profile,
+                handle: { crumb: 'Mon compte' } satisfies RouteHandle,
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({ Component: (await import('@/pages/profile-page')).default }),
+                  },
+                  {
+                    path: paths.changePassword,
+                    handle: { crumb: 'Mot de passe' } satisfies RouteHandle,
+                    lazy: async () => ({
+                      Component: (await import('@/features/auth/pages/change-password-page')).default,
+                    }),
+                  },
+                ],
               },
             ],
           },

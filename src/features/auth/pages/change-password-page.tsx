@@ -139,7 +139,7 @@ export default function ChangePasswordPage() {
               Enregistrer
             </Button>
             <Button asChild variant="ghost">
-              <Link to={paths.root}>Annuler</Link>
+              <Link to={paths.profile}>Annuler</Link>
             </Button>
           </div>
         </form>

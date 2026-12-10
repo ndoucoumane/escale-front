@@ -1,0 +1,44 @@
+import type { LucideIcon } from 'lucide-react';
+import { Building2, FolderKanban, LayoutDashboard, ShieldCheck, Users } from 'lucide-react';
+import { Permissions, type AccessRequirement } from '@/features/auth/permissions';
+import { paths } from '@/app/router/paths';
+
+export interface NavItem {
+  label: string;
+  icon: LucideIcon;
+  /** Absent : module annoncé mais pas encore livré (affiché comme « Bientôt », non cliquable). */
+  to?: string;
+  /** Masqué si l'utilisateur ne satisfait pas l'exigence. */
+  requirement?: AccessRequirement;
+}
+
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Navigation principale. Seuls les modules exposés par l'API y figurent. */
+export const navigation: NavGroup[] = [
+  {
+    label: 'Pilotage',
+    items: [{ label: 'Tableau de bord', icon: LayoutDashboard, to: paths.root }],
+  },
+  {
+    label: 'Opérations',
+    items: [
+      {
+        label: 'Dossiers de transit',
+        icon: FolderKanban,
+        requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
+      },
+      { label: 'Clients', icon: Building2, requirement: { allOf: [Permissions.CLIENT_READ] } },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { label: 'Utilisateurs', icon: Users, requirement: { allOf: [Permissions.USER_READ] } },
+      { label: 'Rôles et permissions', icon: ShieldCheck, requirement: { allOf: [Permissions.ROLE_READ] } },
+    ],
+  },
+];

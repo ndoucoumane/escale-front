@@ -1,6 +1,6 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/nunito';
+@import '@fontsource-variable/source-sans-3';
 
 /*
  * ESCALE — design tokens
@@ -22,9 +22,9 @@
  */
 
 @theme {
-  /* Typographie : Inter pour l'interface, Plus Jakarta Sans pour les titres et chiffres clés. */
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Plus Jakarta Sans Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Typographie : Source Sans 3 pour l'interface, Nunito pour les titres et chiffres clés. */
+  --font-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Nunito Variable', 'Source Sans 3 Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
 
   /* Échelle de marque complète, du plus clair au plus profond. */
@@ -193,9 +193,8 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
     line-height: 1.5;
-    font-feature-settings: 'cv11', 'ss01';
   }
 
   h1,
@@ -203,8 +202,6 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
-    word-spacing: 0.05em;
     color: var(--color-foreground);
   }
 

@@ -10,6 +10,7 @@ import { sessionEvents } from '@/lib/api/session-events';
 import { tokenStore } from '@/lib/api/token-store';
 import { paths } from '@/app/router/paths';
 import { AuthProvider } from '../auth-provider';
+import { useAuth } from '../auth-context';
 import { GuestOnly, RequireAuth } from '../guards';
 import type { CurrentUser } from '../types';
 import LoginPage from './login-page';
@@ -36,6 +37,18 @@ const user: CurrentUser = {
   passwordChangedAt: null,
 };
 
+function ClientsPage() {
+  const { logout } = useAuth();
+  return (
+    <>
+      <p>Page clients</p>
+      <button type="button" onClick={() => void logout()}>
+        Se déconnecter
+      </button>
+    </>
+  );
+}
+
 function renderApp(initialPath: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
@@ -45,7 +58,7 @@ function renderApp(initialPath: string) {
         element: <RequireAuth />,
         children: [
           { path: paths.root, element: <p>Accueil protégé</p> },
-          { path: '/clients', element: <p>Page clients</p> },
+          { path: '/clients', element: <ClientsPage /> },
         ],
       },
     ],
@@ -148,5 +161,21 @@ describe('Connexion', () => {
 
     expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Votre session a été fermée.');
+  });
+
+  it('ouvre l\'accueil après une déconnexion volontaire, sans rouvrir la page quittée', async () => {
+    refreshMock.reset();
+    refreshMock.onPost('/auth/refresh').reply(200, tokens('jeton-restauré'));
+    apiMock.onGet('/auth/me').reply(200, envelope(user));
+    apiMock.onPost('/auth/logout').reply(204);
+    apiMock.onPost('/auth/login').reply(200, tokens('jeton-b'));
+    const router = renderApp('/clients');
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Se déconnecter' }));
+    expect(await screen.findByRole('heading', { name: 'Connexion' })).toBeInTheDocument();
+    await fillAndSubmit('awa.diop@escale.sn', 'Correct-cheval-pile-2026');
+
+    expect(await screen.findByText('Accueil protégé')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(paths.root);
   });
 });

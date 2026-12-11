@@ -50,6 +50,7 @@ export function renderApp({ permissions, routes, initialPath }: RenderAppOptions
     status: 'authenticated',
     user: { ...testUser, permissions },
     sessionEndedReason: null,
+    signedOut: false,
     permissions: granted,
     login: async () => {},
     logout: async () => {},

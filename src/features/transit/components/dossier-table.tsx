@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import { StatusBadge } from '@/components/common/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { DOSSIER_PRIORITY, DOSSIER_STATUS, DOSSIER_TYPE_LABELS } from '@/features/transit/constants';
+import { DOSSIER_STATUS, DOSSIER_TYPE_LABELS } from '@/features/transit/constants';
 import type { TransitDossier } from '@/features/transit/types';
 import { dossierPath } from '@/app/router/paths';
 import { formatDateTime, formatRelative } from '@/lib/format';
@@ -24,7 +24,6 @@ export function DossierTable({ dossiers, showClient = true }: DossierTableProps)
             {showClient && <TableHead>Client</TableHead>}
             <TableHead>Type</TableHead>
             <TableHead>Statut</TableHead>
-            <TableHead>Priorité</TableHead>
             <TableHead className="text-right">Modifié</TableHead>
           </TableRow>
         </TableHeader>
@@ -51,9 +50,6 @@ export function DossierTable({ dossiers, showClient = true }: DossierTableProps)
               <TableCell>{DOSSIER_TYPE_LABELS[dossier.dossierType]}</TableCell>
               <TableCell>
                 <StatusBadge status={dossier.status} presentation={DOSSIER_STATUS} />
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={dossier.priority} presentation={DOSSIER_PRIORITY} withDot={false} />
               </TableCell>
               <TableCell className="text-right whitespace-nowrap text-muted-foreground">
                 <time dateTime={dossier.updatedAt} title={formatDateTime(dossier.updatedAt)}>

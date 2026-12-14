@@ -3,12 +3,13 @@ import { Link } from 'react-router';
 import { Controller, useForm, type Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { ArrowRight, Building2, CalendarDays, RefreshCw, Route, UserCheck } from 'lucide-react';
 import { InlineAlert } from '@/components/feedback/inline-alert';
 import { DatePicker } from '@/components/forms/date-picker';
 import { FormField } from '@/components/forms/form-field';
+import { FormStepper } from '@/components/forms/form-stepper';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,14 +21,7 @@ import { userApi, userKeys } from '@/features/users/api';
 import { ErrorCodes, toApiError, type ApiError } from '@/lib/api';
 import { COUNTRIES } from '@/lib/countries';
 import { applyFieldErrors } from '@/lib/forms';
-import {
-  DOSSIER_PRIORITIES,
-  DOSSIER_PRIORITY,
-  DOSSIER_TYPE_LABELS,
-  DOSSIER_TYPES,
-  TRANSPORT_MODE_LABELS,
-  TRANSPORT_MODES,
-} from '../constants';
+import { DOSSIER_TYPE_LABELS, DOSSIER_TYPES, TRANSPORT_MODE_LABELS, TRANSPORT_MODES } from '../constants';
 import {
   DOSSIER_FIELDS,
   dossierSchema,
@@ -36,6 +30,7 @@ import {
   type DossierFormValues,
 } from '../dossier-schema';
 import type { TransitDossier } from '../types';
+import { ShippingLinePicker } from './shipping-line-picker';
 
 type ControlProps = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string };
 
@@ -48,8 +43,7 @@ function SelectField({
   disabled,
 }: {
   control: Control<DossierFormValues>;
-  name:
-    'dossierType' | 'transportMode' | 'priority' | 'originCountry' | 'destinationCountry' | 'assignedUserId';
+  name: 'dossierType' | 'transportMode' | 'originCountry' | 'destinationCountry' | 'assignedUserId';
   field: ControlProps;
   options: readonly { value: string; label: string }[];
   disabled?: boolean;
@@ -101,7 +95,6 @@ const COUNTRY_OPTIONS = [
 ];
 const TYPE_OPTIONS = DOSSIER_TYPES.map((t) => ({ value: t, label: DOSSIER_TYPE_LABELS[t] }));
 const MODE_OPTIONS = TRANSPORT_MODES.map((m) => ({ value: m, label: TRANSPORT_MODE_LABELS[m] }));
-const PRIORITY_OPTIONS = DOSSIER_PRIORITIES.map((p) => ({ value: p, label: DOSSIER_PRIORITY[p].label }));
 
 /**
  * Responsables proposés. Désigner un autre utilisateur exige TRANSIT_DOSSIER_ASSIGN (et USER_READ pour
@@ -135,6 +128,53 @@ function useLeadOptions(dossier: TransitDossier | undefined) {
   };
 }
 
+/** Étapes du formulaire et champs qu'elles contiennent (validés avant de passer à la suivante). */
+const STEPS = [
+  {
+    title: 'Client et nature du dossier',
+    description: 'Client, objet et type',
+    intro: 'Le numéro est attribué à la création ; le dossier démarre en brouillon.',
+    icon: <Building2 />,
+    fields: ['client', 'subject', 'dossierType', 'transportMode', 'operationType', 'goodsDescription'],
+  },
+  {
+    title: 'Acheminement',
+    description: 'Pays, lieux et transporteur',
+    intro: 'Itinéraire de la marchandise et transporteur.',
+    icon: <Route />,
+    fields: [
+      'originCountry',
+      'destinationCountry',
+      'portOfLoading',
+      'portOfDischarge',
+      'shippingLine',
+      'vesselName',
+    ],
+  },
+  {
+    title: 'Dates',
+    description: 'Départ, arrivée et livraison',
+    intro: 'Facultatives ; elles doivent rester cohérentes avec la date de départ.',
+    icon: <CalendarDays />,
+    fields: ['departureDate', 'arrivalDate', 'estimatedDeliveryDate', 'actualDeliveryDate'],
+  },
+  {
+    title: 'Suivi',
+    description: 'Responsable et notes',
+    intro: 'Responsable du dossier et notes internes.',
+    icon: <UserCheck />,
+    fields: ['assignedUserId', 'notes'],
+  },
+] as const satisfies readonly { fields: readonly (keyof DossierFormValues)[] }[];
+const LAST_STEP = STEPS.length - 1;
+
+/** Étape contenant le champ (`clientId` est le nom API du champ `client`). */
+function stepOf(field: string): number {
+  const name = field === 'clientId' ? 'client' : field;
+  const index = STEPS.findIndex((step) => (step.fields as readonly string[]).includes(name));
+  return index === -1 ? 0 : index;
+}
+
 interface DossierFormProps {
   /** Absent : création. */
   dossier?: TransitDossier;
@@ -147,7 +187,10 @@ interface DossierFormProps {
   onReload?: () => void;
 }
 
-/** Formulaire de dossier (création et modification), en une colonne centrée. */
+/**
+ * Formulaire de dossier (création et modification), en étapes. En création, chaque étape est validée avant
+ * la suivante ; en modification, toutes les étapes sont accessibles et l'enregistrement est possible à tout moment.
+ */
 export function DossierForm({
   dossier,
   initialClient = null,
@@ -166,32 +209,67 @@ export function DossierForm({
     control,
     handleSubmit,
     setError,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<DossierFormValues>({
     resolver: zodResolver(dossierSchema),
     defaultValues: toDossierFormValues(dossier ?? null, initialClient),
   });
 
-  const submit = handleSubmit(async (values) => {
-    setFormError(null);
-    try {
-      await onSubmit(values);
-    } catch (error) {
-      const apiError = toApiError(error);
-      const clientError = apiError.fieldErrorMap.clientId;
-      if (clientError) setError('client', { message: clientError });
-      if (apiError.code === ErrorCodes.CLIENT_INACTIVE) {
-        setError('client', { message: apiError.message }, { shouldFocus: true });
-      } else if (!applyFieldErrors(apiError, setError, DOSSIER_FIELDS) && !clientError) {
-        setFormError(apiError);
+  const editing = Boolean(dossier);
+  const [step, setStep] = React.useState(0);
+  // Étape la plus avancée atteinte : les étapes jusqu'à celle-ci restent accessibles d'un clic.
+  const [reached, setReached] = React.useState(editing ? LAST_STEP : 0);
+  const goTo = (index: number) => {
+    setStep(index);
+    setReached((current) => Math.max(current, index));
+  };
+  const invalidSteps = new Set(Object.keys(errors).map(stepOf));
+
+  const next = async () => {
+    if (await trigger([...STEPS[step].fields], { shouldFocus: true })) goTo(Math.min(step + 1, LAST_STEP));
+  };
+
+  const submit = handleSubmit(
+    async (values) => {
+      setFormError(null);
+      try {
+        await onSubmit(values);
+      } catch (error) {
+        const apiError = toApiError(error);
+        const clientError = apiError.fieldErrorMap.clientId;
+        if (clientError) setError('client', { message: clientError });
+        if (apiError.code === ErrorCodes.CLIENT_INACTIVE) {
+          setError('client', { message: apiError.message }, { shouldFocus: true });
+          setStep(0);
+        } else if (applyFieldErrors(apiError, setError, DOSSIER_FIELDS) || clientError) {
+          setStep(Math.min(...Object.keys(apiError.fieldErrorMap).map(stepOf)));
+        } else {
+          setFormError(apiError);
+        }
       }
-    }
-  });
+    },
+    // Ramène sur la première étape à corriger.
+    (invalid) => setStep(Math.min(...Object.keys(invalid).map(stepOf))),
+  );
 
   const conflict = formError?.code === ErrorCodes.CONCURRENT_MODIFICATION;
+  const current = STEPS[step];
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form
+      onSubmit={(event) => {
+        // En création, « Entrée » avant la dernière étape passe à l'étape suivante.
+        if (!editing && step < LAST_STEP) {
+          event.preventDefault();
+          void next();
+        } else {
+          void submit(event);
+        }
+      }}
+      noValidate
+      className="space-y-6"
+    >
       {formError && (
         <InlineAlert tone={conflict ? 'warning' : 'danger'}>
           {formError.message}
@@ -204,189 +282,231 @@ export function DossierForm({
         </InlineAlert>
       )}
 
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Client et nature du dossier</CardTitle>
-            <CardDescription>
-              {dossier
-                ? 'Le numéro du dossier est définitif.'
-                : 'Le numéro est attribué à la création ; le dossier démarre en brouillon.'}
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-5 sm:grid-cols-2">
-          <FormField
-            label="Client"
-            required
-            error={errors.client?.message}
-            className="sm:col-span-2"
-            hint={canPickClient ? 'Seuls les clients actifs peuvent recevoir un dossier.' : undefined}
-          >
-            {(field) => (
-              <Controller
-                control={control}
-                name="client"
-                render={({ field: { value, onChange } }) => (
-                  <ClientPicker {...field} value={value} onChange={onChange} disabled={!canPickClient} />
+      <Card className="overflow-hidden">
+        <div className="border-b border-border bg-brand-50/60 px-5 py-5 sm:px-8">
+          <FormStepper
+            steps={STEPS}
+            current={step}
+            reachable={reached}
+            invalid={invalidSteps}
+            onSelect={goTo}
+          />
+        </div>
+
+        <section
+          key={step}
+          aria-labelledby="dossier-step-title"
+          className="animate-slide-up px-5 py-6 sm:px-8"
+        >
+          <header className="mb-6 flex items-start gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-primary [&_svg]:size-5">
+              {current.icon}
+            </span>
+            <div>
+              <h2 id="dossier-step-title" className="text-base font-semibold tracking-tight">
+                {current.title}
+              </h2>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">
+                {step === 0 && editing ? 'Le numéro du dossier est définitif.' : current.intro}
+              </p>
+            </div>
+          </header>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            {step === 0 && (
+              <>
+                <FormField
+                  label="Client"
+                  required
+                  error={errors.client?.message}
+                  className="sm:col-span-2"
+                  hint={canPickClient ? 'Seuls les clients actifs peuvent recevoir un dossier.' : undefined}
+                >
+                  {(field) => (
+                    <Controller
+                      control={control}
+                      name="client"
+                      render={({ field: { value, onChange } }) => (
+                        <ClientPicker
+                          {...field}
+                          value={value}
+                          onChange={onChange}
+                          disabled={!canPickClient}
+                        />
+                      )}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Objet" required error={errors.subject?.message} className="sm:col-span-2">
+                  {(field) => (
+                    <Input
+                      {...field}
+                      {...register('subject')}
+                      autoComplete="off"
+                      placeholder="Ex. Importation de matériel agricole"
+                    />
+                  )}
+                </FormField>
+                <FormField label="Type de dossier" required error={errors.dossierType?.message}>
+                  {(field) => (
+                    <SelectField control={control} name="dossierType" field={field} options={TYPE_OPTIONS} />
+                  )}
+                </FormField>
+                <FormField label="Mode de transport" required error={errors.transportMode?.message}>
+                  {(field) => (
+                    <SelectField
+                      control={control}
+                      name="transportMode"
+                      field={field}
+                      options={MODE_OPTIONS}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  label="Nature de l'opération"
+                  error={errors.operationType?.message}
+                  hint="Ex. mise à la consommation."
+                  className="sm:col-span-2"
+                >
+                  {(field) => <Input {...field} {...register('operationType')} autoComplete="off" />}
+                </FormField>
+                <FormField
+                  label="Description des marchandises"
+                  error={errors.goodsDescription?.message}
+                  className="sm:col-span-2"
+                >
+                  {(field) => <Textarea {...field} {...register('goodsDescription')} rows={3} />}
+                </FormField>
+              </>
+            )}
+            {step === 1 && (
+              <>
+                <FormField label="Pays d'origine" error={errors.originCountry?.message}>
+                  {(field) => (
+                    <SelectField
+                      control={control}
+                      name="originCountry"
+                      field={field}
+                      options={COUNTRY_OPTIONS}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Pays de destination" error={errors.destinationCountry?.message}>
+                  {(field) => (
+                    <SelectField
+                      control={control}
+                      name="destinationCountry"
+                      field={field}
+                      options={COUNTRY_OPTIONS}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  label="Lieu de chargement"
+                  error={errors.portOfLoading?.message}
+                  hint="Port, aéroport ou ville."
+                >
+                  {(field) => <Input {...field} {...register('portOfLoading')} autoComplete="off" />}
+                </FormField>
+                <FormField
+                  label="Lieu de déchargement"
+                  error={errors.portOfDischarge?.message}
+                  hint="Port, aéroport ou ville."
+                >
+                  {(field) => <Input {...field} {...register('portOfDischarge')} autoComplete="off" />}
+                </FormField>
+                <FormField label="Compagnie maritime" error={errors.shippingLine?.message}>
+                  {(field) => (
+                    <Controller
+                      control={control}
+                      name="shippingLine"
+                      render={({ field: { value, onChange } }) => (
+                        <ShippingLinePicker {...field} value={value} onChange={onChange} />
+                      )}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Navire ou vol" error={errors.vesselName?.message}>
+                  {(field) => <Input {...field} {...register('vesselName')} autoComplete="off" />}
+                </FormField>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <FormField label="Départ" error={errors.departureDate?.message}>
+                  {(field) => <DateField control={control} name="departureDate" field={field} />}
+                </FormField>
+                <FormField label="Arrivée" error={errors.arrivalDate?.message}>
+                  {(field) => <DateField control={control} name="arrivalDate" field={field} />}
+                </FormField>
+                <FormField label="Livraison prévue" error={errors.estimatedDeliveryDate?.message}>
+                  {(field) => <DateField control={control} name="estimatedDeliveryDate" field={field} />}
+                </FormField>
+                {dossier && (
+                  <FormField label="Livraison effective" error={errors.actualDeliveryDate?.message}>
+                    {(field) => <DateField control={control} name="actualDeliveryDate" field={field} />}
+                  </FormField>
                 )}
-              />
+              </>
             )}
-          </FormField>
-          <FormField label="Objet" required error={errors.subject?.message} className="sm:col-span-2">
-            {(field) => (
-              <Input
-                {...field}
-                {...register('subject')}
-                autoComplete="off"
-                placeholder="Ex. Importation de matériel agricole"
-              />
+            {step === 3 && (
+              <>
+                <FormField
+                  label="Responsable principal"
+                  error={errors.assignedUserId?.message}
+                  hint={
+                    lead.locked
+                      ? "Changer de responsable exige la permission d'affectation."
+                      : !lead.canAssign
+                        ? 'Vous pouvez vous désigner vous-même.'
+                        : 'Utilisateur actif pouvant traiter des dossiers.'
+                  }
+                >
+                  {(field) => (
+                    <SelectField
+                      control={control}
+                      name="assignedUserId"
+                      field={field}
+                      options={lead.options}
+                      disabled={lead.locked}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  label="Notes internes"
+                  error={errors.notes?.message}
+                  className="sm:col-span-2"
+                  hint="4 000 caractères maximum."
+                >
+                  {(field) => <Textarea {...field} {...register('notes')} rows={4} />}
+                </FormField>
+              </>
             )}
-          </FormField>
-          <FormField label="Type de dossier" required error={errors.dossierType?.message}>
-            {(field) => (
-              <SelectField control={control} name="dossierType" field={field} options={TYPE_OPTIONS} />
-            )}
-          </FormField>
-          <FormField label="Mode de transport" required error={errors.transportMode?.message}>
-            {(field) => (
-              <SelectField control={control} name="transportMode" field={field} options={MODE_OPTIONS} />
-            )}
-          </FormField>
-          <FormField
-            label="Nature de l'opération"
-            error={errors.operationType?.message}
-            hint="Ex. mise à la consommation."
-          >
-            {(field) => <Input {...field} {...register('operationType')} autoComplete="off" />}
-          </FormField>
-          <FormField label="Priorité" required error={errors.priority?.message}>
-            {(field) => (
-              <SelectField control={control} name="priority" field={field} options={PRIORITY_OPTIONS} />
-            )}
-          </FormField>
-          <FormField
-            label="Description des marchandises"
-            error={errors.goodsDescription?.message}
-            className="sm:col-span-2"
-          >
-            {(field) => <Textarea {...field} {...register('goodsDescription')} rows={3} />}
-          </FormField>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Acheminement</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5 sm:grid-cols-2">
-          <FormField label="Pays d'origine" error={errors.originCountry?.message}>
-            {(field) => (
-              <SelectField control={control} name="originCountry" field={field} options={COUNTRY_OPTIONS} />
-            )}
-          </FormField>
-          <FormField label="Pays de destination" error={errors.destinationCountry?.message}>
-            {(field) => (
-              <SelectField
-                control={control}
-                name="destinationCountry"
-                field={field}
-                options={COUNTRY_OPTIONS}
-              />
-            )}
-          </FormField>
-          <FormField
-            label="Lieu de chargement"
-            error={errors.portOfLoading?.message}
-            hint="Port, aéroport ou ville."
-          >
-            {(field) => <Input {...field} {...register('portOfLoading')} autoComplete="off" />}
-          </FormField>
-          <FormField
-            label="Lieu de déchargement"
-            error={errors.portOfDischarge?.message}
-            hint="Port, aéroport ou ville."
-          >
-            {(field) => <Input {...field} {...register('portOfDischarge')} autoComplete="off" />}
-          </FormField>
-          <FormField label="Navire ou vol" error={errors.vesselName?.message}>
-            {(field) => <Input {...field} {...register('vesselName')} autoComplete="off" />}
-          </FormField>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div>
-            <CardTitle>Dates</CardTitle>
-            <CardDescription>
-              Facultatives ; elles doivent rester cohérentes avec la date de départ.
-            </CardDescription>
           </div>
-        </CardHeader>
-        <CardContent className="grid gap-5 sm:grid-cols-2">
-          <FormField label="Départ" error={errors.departureDate?.message}>
-            {(field) => <DateField control={control} name="departureDate" field={field} />}
-          </FormField>
-          <FormField label="Arrivée" error={errors.arrivalDate?.message}>
-            {(field) => <DateField control={control} name="arrivalDate" field={field} />}
-          </FormField>
-          <FormField label="Livraison prévue" error={errors.estimatedDeliveryDate?.message}>
-            {(field) => <DateField control={control} name="estimatedDeliveryDate" field={field} />}
-          </FormField>
-          {dossier && (
-            <FormField label="Livraison effective" error={errors.actualDeliveryDate?.message}>
-              {(field) => <DateField control={control} name="actualDeliveryDate" field={field} />}
-            </FormField>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-4 sm:px-8">
+          <Button asChild variant="ghost">
+            <Link to={cancelTo}>Annuler</Link>
+          </Button>
+          {step > 0 && (
+            <Button variant="outline" onClick={() => setStep(step - 1)} disabled={isSubmitting}>
+              Précédent
+            </Button>
           )}
-        </CardContent>
+          {step < LAST_STEP && (
+            <Button variant={editing ? 'outline' : 'primary'} onClick={() => void next()}>
+              Suivant
+              <ArrowRight />
+            </Button>
+          )}
+          {(editing || step === LAST_STEP) && (
+            <Button type="submit" loading={isSubmitting}>
+              {submitLabel}
+            </Button>
+          )}
+        </div>
       </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Suivi</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5 sm:grid-cols-2">
-          <FormField
-            label="Responsable principal"
-            error={errors.assignedUserId?.message}
-            hint={
-              lead.locked
-                ? "Changer de responsable exige la permission d'affectation."
-                : !lead.canAssign
-                  ? 'Vous pouvez vous désigner vous-même.'
-                  : 'Utilisateur actif pouvant traiter des dossiers.'
-            }
-          >
-            {(field) => (
-              <SelectField
-                control={control}
-                name="assignedUserId"
-                field={field}
-                options={lead.options}
-                disabled={lead.locked}
-              />
-            )}
-          </FormField>
-          <FormField
-            label="Notes internes"
-            error={errors.notes?.message}
-            className="sm:col-span-2"
-            hint="4 000 caractères maximum."
-          >
-            {(field) => <Textarea {...field} {...register('notes')} rows={4} />}
-          </FormField>
-        </CardContent>
-      </Card>
-
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5">
-        <Button asChild variant="ghost">
-          <Link to={cancelTo}>Annuler</Link>
-        </Button>
-        <Button type="submit" loading={isSubmitting}>
-          {submitLabel}
-        </Button>
-      </div>
     </form>
   );
 }

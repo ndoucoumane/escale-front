@@ -6,9 +6,9 @@ export type DossierStatus =
   'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'CLOSED' | 'CANCELLED';
 export type DossierType = 'IMPORT' | 'EXPORT' | 'TRANSIT' | 'OTHER';
 export type TransportMode = 'MARITIME' | 'AERIEN' | 'ROUTIER' | 'FERROVIAIRE' | 'MULTIMODAL' | 'OTHER';
-export type DossierPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 export type CustomsStatus = 'DRAFT' | 'LODGED' | 'UNDER_INSPECTION' | 'RELEASED' | 'REJECTED' | 'CANCELLED';
 export type BillOfLadingType = 'MASTER' | 'HOUSE' | 'OTHER';
+export type FreightTerms = 'PREPAID' | 'COLLECT' | 'PAYABLE_ELSEWHERE';
 export type ContainerType = 'DRY' | 'REEFER' | 'OPEN_TOP' | 'FLAT_RACK' | 'TANK' | 'HIGH_CUBE' | 'OTHER';
 export type AssignmentRole = 'LEAD' | 'SUPPORT';
 export type CustomsCircuit = 'GREEN' | 'YELLOW' | 'RED';
@@ -17,13 +17,7 @@ export type FeePaymentStatus = 'TO_PAY' | 'PAID';
 
 /** Champs de tri acceptés par `GET /transit/dossiers`. */
 export type DossierSortField =
-  | 'dossierNumber'
-  | 'createdAt'
-  | 'updatedAt'
-  | 'departureDate'
-  | 'arrivalDate'
-  | 'estimatedDeliveryDate'
-  | 'priorityRank';
+  'dossierNumber' | 'createdAt' | 'updatedAt' | 'departureDate' | 'arrivalDate' | 'estimatedDeliveryDate';
 
 /** `TransitDossierResponse` */
 export interface TransitDossier {
@@ -39,6 +33,7 @@ export interface TransitDossier {
   destinationCountry: string | null;
   portOfLoading: string | null;
   portOfDischarge: string | null;
+  shippingLine: string | null;
   vesselName: string | null;
   departureDate: IsoDate | null;
   arrivalDate: IsoDate | null;
@@ -47,7 +42,6 @@ export interface TransitDossier {
   status: DossierStatus;
   /** Statuts atteignables selon le cycle de vie (hors permissions). */
   allowedTransitions: DossierStatus[];
-  priority: DossierPriority;
   assignedUser: UserSummary | null;
   /** Faux si le dossier est clôturé, annulé ou archivé. */
   editable: boolean;
@@ -77,7 +71,6 @@ export interface TransitDossierSummary {
   id: Uuid;
   dossierNumber: string;
   status: DossierStatus;
-  priority: DossierPriority;
   client: ClientSummary;
   activeAssignees: { user: UserSummary; role: AssignmentRole; since: IsoInstant }[];
   declarations: { total: number; byStatus: Partial<Record<CustomsStatus, number>> };
@@ -134,6 +127,9 @@ export interface BillOfLading {
   portOfDischarge: string | null;
   shipmentDate: IsoDate | null;
   arrivalDate: IsoDate | null;
+  freightTerms: FreightTerms | null;
+  /** Lieu de paiement lorsque `freightTerms` vaut PAYABLE_ELSEWHERE ; null sinon. */
+  freightPayableAt: string | null;
   createdAt: IsoInstant;
   updatedAt: IsoInstant;
   version: number;

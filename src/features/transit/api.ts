@@ -1,6 +1,5 @@
 import { api, toPageParams, type IsoDate, type Page, type PageRequest, type Uuid } from '@/lib/api';
 import type {
-  DossierPriority,
   DossierSortField,
   DossierStatus,
   DossierStatusHistoryEntry,
@@ -20,7 +19,6 @@ export interface DossierSearchParams {
   dossierType?: DossierType;
   transportMode?: TransportMode;
   status?: readonly DossierStatus[];
-  priority?: DossierPriority;
   assignedUserId?: Uuid;
   createdFrom?: IsoDate;
   createdTo?: IsoDate;
@@ -40,11 +38,11 @@ export interface DossierRequest {
   destinationCountry: string | null;
   portOfLoading: string | null;
   portOfDischarge: string | null;
+  shippingLine: string | null;
   vesselName: string | null;
   departureDate: IsoDate | null;
   arrivalDate: IsoDate | null;
   estimatedDeliveryDate: IsoDate | null;
-  priority: DossierPriority;
   assignedUserId: Uuid | null;
   notes: string | null;
 }

@@ -84,7 +84,7 @@ export function DossierFigures({
       />
       <Figure
         icon={<Ship />}
-        label="Connaissements"
+        label="Connaissements (BL)"
         value={billOfLadingCount}
         detail={billOfLadingCount ? 'Principaux et maisons' : 'Aucun BL'}
         onOpen={() => onOpenTab('bl')}

@@ -5,11 +5,11 @@ import type {
   ContainerType,
   CustomsCircuit,
   CustomsStatus,
-  DossierPriority,
   DossierStatus,
   DossierType,
   FeePaymentStatus,
   FeeType,
+  FreightTerms,
   TransportMode,
 } from './types';
 
@@ -79,13 +79,6 @@ export const FEE_PAYMENT_STATUS: Record<FeePaymentStatus, StatusPresentation> = 
   PAID: { label: 'Réglé', tone: 'success' },
 };
 
-export const DOSSIER_PRIORITY: Record<DossierPriority, StatusPresentation> = {
-  LOW: { label: 'Basse', tone: 'muted' },
-  NORMAL: { label: 'Normale', tone: 'neutral' },
-  HIGH: { label: 'Haute', tone: 'warning' },
-  URGENT: { label: 'Urgente', tone: 'danger' },
-};
-
 export const DOSSIER_TYPE_LABELS: Record<DossierType, string> = {
   IMPORT: 'Import',
   EXPORT: 'Export',
@@ -107,6 +100,13 @@ export const BL_TYPE_LABELS: Record<BillOfLadingType, string> = {
   MASTER: 'Connaissement principal (Master Bill of Lading)',
   HOUSE: 'Connaissement maison (House Bill of Lading)',
   OTHER: 'Autre',
+};
+
+/** Conditions de fret du BL : français, terme anglais du métier entre parenthèses (valeurs API inchangées). */
+export const FREIGHT_TERMS_LABELS: Record<FreightTerms, string> = {
+  PREPAID: 'Fret payé au départ (Prepaid)',
+  COLLECT: 'Payable à destination (Collect)',
+  PAYABLE_ELSEWHERE: 'Payable ailleurs (Payable elsewhere)',
 };
 
 /** Forme courte, pour les badges des tableaux. */
@@ -144,7 +144,6 @@ export const TRANSPORT_MODES: readonly TransportMode[] = [
   'MULTIMODAL',
   'OTHER',
 ];
-export const DOSSIER_PRIORITIES: readonly DossierPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 
 /** Libellé de l'action qui mène à un statut (bouton du cycle de vie). */
 export const STATUS_ACTION_LABELS: Record<DossierStatus, string> = {

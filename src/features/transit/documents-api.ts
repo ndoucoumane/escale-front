@@ -16,6 +16,7 @@ import type {
   DossierFee,
   FeePaymentStatus,
   FeeType,
+  FreightTerms,
   TransitDossierSummary,
 } from './types';
 
@@ -45,6 +46,9 @@ export interface BillOfLadingRequest {
   portOfDischarge: string | null;
   shipmentDate: IsoDate | null;
   arrivalDate: IsoDate | null;
+  freightTerms: FreightTerms | null;
+  /** Obligatoire pour PAYABLE_ELSEWHERE ; le backend l'efface pour les autres conditions. */
+  freightPayableAt: string | null;
   version?: number;
 }
 

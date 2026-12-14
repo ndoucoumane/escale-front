@@ -56,12 +56,11 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { ApiError } from '@/lib/api';
 import {
   CUSTOMS_STATUS,
-  DOSSIER_PRIORITY,
   DOSSIER_STATUS,
   DOSSIER_STATUSES,
   DOSSIER_TYPE_LABELS,
 } from '@/features/transit/constants';
-import type { DossierPriority, DossierStatus, DossierType } from '@/features/transit/types';
+import type { DossierStatus, DossierType } from '@/features/transit/types';
 import { formatDate } from '@/lib/format';
 
 /**
@@ -86,7 +85,6 @@ interface SampleRow {
   client: string;
   type: DossierType;
   status: DossierStatus;
-  priority: DossierPriority;
   createdAt: string;
 }
 
@@ -96,7 +94,6 @@ const sampleRows: SampleRow[] = [
     client: 'Exemple Négoce SARL',
     type: 'IMPORT',
     status: 'IN_PROGRESS',
-    priority: 'HIGH',
     createdAt: '2026-12-01',
   },
   {
@@ -104,7 +101,6 @@ const sampleRows: SampleRow[] = [
     client: 'Exemple Industries SA',
     type: 'EXPORT',
     status: 'BLOCKED',
-    priority: 'URGENT',
     createdAt: '2026-12-03',
   },
   {
@@ -112,7 +108,6 @@ const sampleRows: SampleRow[] = [
     client: 'Client Démo',
     type: 'TRANSIT',
     status: 'COMPLETED',
-    priority: 'NORMAL',
     createdAt: '2026-12-05',
   },
   {
@@ -120,7 +115,6 @@ const sampleRows: SampleRow[] = [
     client: 'Client Démo',
     type: 'IMPORT',
     status: 'DRAFT',
-    priority: 'LOW',
     createdAt: '2026-12-08',
   },
 ];
@@ -313,16 +307,6 @@ export default function DesignSystemPage() {
                 <StatusBadge key={status} status={status} presentation={CUSTOMS_STATUS} />
               ))}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(DOSSIER_PRIORITY) as DossierPriority[]).map((priority) => (
-                <StatusBadge
-                  key={priority}
-                  status={priority}
-                  presentation={DOSSIER_PRIORITY}
-                  withDot={false}
-                />
-              ))}
-            </div>
           </Card>
         </Section>
 
@@ -344,7 +328,6 @@ export default function DesignSystemPage() {
                   <TableHead>Client</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Statut</TableHead>
-                  <TableHead>Priorité</TableHead>
                   <TableHead>Création</TableHead>
                   <TableHead className="w-12">
                     <span className="sr-only">Actions</span>
@@ -364,9 +347,6 @@ export default function DesignSystemPage() {
                     <TableCell>{DOSSIER_TYPE_LABELS[row.type]}</TableCell>
                     <TableCell>
                       <StatusBadge status={row.status} presentation={DOSSIER_STATUS} />
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={row.priority} presentation={DOSSIER_PRIORITY} withDot={false} />
                     </TableCell>
                     <TableCell className="tabular text-muted-foreground">
                       {formatDate(row.createdAt)}

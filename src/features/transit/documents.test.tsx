@@ -246,6 +246,8 @@ describe('Documents du dossier', () => {
       portOfDischarge: null,
       shipmentDate: null,
       arrivalDate: null,
+      freightTerms: null,
+      freightPayableAt: null,
       createdAt: '2026-12-01T10:00:00Z',
       updatedAt: '2026-12-01T10:00:00Z',
       version: 4,
@@ -323,6 +325,46 @@ describe('Documents du dossier', () => {
     expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
       blType: 'OTHER',
       blTypeOther: 'Sea Waybill',
+    });
+  });
+
+  it('exige le lieu de paiement d’un fret payable ailleurs et l’efface pour les autres conditions', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/bills-of-lading`).reply(200, envelope([]));
+    apiMock.onPost(`/transit/dossiers/${D}/bills-of-lading`).reply(201, envelope({ id: 'bl-9' }));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<BillsOfLadingTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.type(within(dialog).getByLabelText(/N° de BL/), 'FRT001');
+    expect(within(dialog).queryByLabelText(/Lieu de paiement/)).not.toBeInTheDocument();
+
+    const chooseTerms = async (label: string) => {
+      await ue.click(within(dialog).getByLabelText(/Conditions de fret/));
+      await ue.click(await screen.findByRole('option', { name: label }));
+    };
+    await chooseTerms('Payable ailleurs (Payable elsewhere)');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le BL' }));
+    expect(await within(dialog).findByText('Précisez le lieu de paiement du fret.')).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+
+    // Changer de conditions masque et vide le lieu de paiement.
+    await ue.type(within(dialog).getByLabelText(/Lieu de paiement/), 'Paris');
+    await chooseTerms('Payable à destination (Collect)');
+    expect(within(dialog).queryByLabelText(/Lieu de paiement/)).not.toBeInTheDocument();
+    await chooseTerms('Payable ailleurs (Payable elsewhere)');
+    expect(within(dialog).getByLabelText(/Lieu de paiement/)).toHaveValue('');
+
+    await ue.type(within(dialog).getByLabelText(/Lieu de paiement/), 'Paris');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le BL' }));
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
+      freightTerms: 'PAYABLE_ELSEWHERE',
+      freightPayableAt: 'Paris',
     });
   });
 
@@ -765,6 +807,8 @@ describe('Documents du dossier', () => {
       portOfDischarge: null,
       shipmentDate: null,
       arrivalDate: null,
+      freightTerms: null,
+      freightPayableAt: null,
       createdAt: '2026-12-01T10:00:00Z',
       updatedAt: '2026-12-01T10:00:00Z',
       version: 1,

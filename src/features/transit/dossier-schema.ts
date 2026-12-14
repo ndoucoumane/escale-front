@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { ClientSummary } from '@/features/clients/types';
 import { businessToday } from '@/lib/business-calendar';
 import type { DossierRequest, DossierUpdateRequest } from './api';
-import { DOSSIER_PRIORITIES, DOSSIER_TYPES, TRANSPORT_MODES } from './constants';
-import type { DossierPriority, DossierType, TransitDossier, TransportMode } from './types';
+import { DOSSIER_TYPES, TRANSPORT_MODES } from './constants';
+import type { DossierType, TransitDossier, TransportMode } from './types';
 
 /** Valeur des listes facultatives (Radix Select n'accepte pas la chaîne vide). */
 export const NONE = 'NONE';
@@ -31,12 +31,12 @@ export const dossierSchema = z
     destinationCountry: z.string(),
     portOfLoading: optionalText(100),
     portOfDischarge: optionalText(100),
+    shippingLine: optionalText(100),
     vesselName: optionalText(100),
     departureDate: optionalDate,
     arrivalDate: optionalDate,
     estimatedDeliveryDate: optionalDate,
     actualDeliveryDate: optionalDate,
-    priority: z.enum(DOSSIER_PRIORITIES as [DossierPriority, ...DossierPriority[]]),
     assignedUserId: z.string(),
     notes: optionalText(4000),
   })
@@ -85,12 +85,12 @@ export const DOSSIER_FIELDS = [
   'destinationCountry',
   'portOfLoading',
   'portOfDischarge',
+  'shippingLine',
   'vesselName',
   'departureDate',
   'arrivalDate',
   'estimatedDeliveryDate',
   'actualDeliveryDate',
-  'priority',
   'assignedUserId',
   'notes',
 ] as const;
@@ -110,12 +110,12 @@ export function toDossierFormValues(
     destinationCountry: dossier?.destinationCountry ?? NONE,
     portOfLoading: dossier?.portOfLoading ?? '',
     portOfDischarge: dossier?.portOfDischarge ?? '',
+    shippingLine: dossier?.shippingLine ?? '',
     vesselName: dossier?.vesselName ?? '',
     departureDate: dossier?.departureDate ?? '',
     arrivalDate: dossier?.arrivalDate ?? '',
     estimatedDeliveryDate: dossier?.estimatedDeliveryDate ?? '',
     actualDeliveryDate: dossier?.actualDeliveryDate ?? '',
-    priority: dossier?.priority ?? 'NORMAL',
     assignedUserId: dossier?.assignedUser?.id ?? NONE,
     notes: dossier?.notes ?? '',
   };
@@ -135,11 +135,11 @@ export function toDossierRequest(values: DossierFormValues): DossierRequest {
     destinationCountry: orNull(values.destinationCountry),
     portOfLoading: orNull(values.portOfLoading),
     portOfDischarge: orNull(values.portOfDischarge),
+    shippingLine: orNull(values.shippingLine),
     vesselName: orNull(values.vesselName),
     departureDate: orNull(values.departureDate),
     arrivalDate: orNull(values.arrivalDate),
     estimatedDeliveryDate: orNull(values.estimatedDeliveryDate),
-    priority: values.priority,
     assignedUserId: orNull(values.assignedUserId),
     notes: orNull(values.notes),
   };

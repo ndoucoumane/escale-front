@@ -35,7 +35,6 @@ import { StatusChangeDialog } from '../components/status-change-dialog';
 import { StatusHistory } from '../components/status-history';
 import { StatusTrack } from '../components/status-track';
 import {
-  DOSSIER_PRIORITY,
   DOSSIER_STATUS,
   DOSSIER_TYPE_LABELS,
   statusActionLabel,
@@ -100,9 +99,6 @@ function DossierSummary({ dossier }: { dossier: TransitDossier }) {
         <Detail label="Type">{DOSSIER_TYPE_LABELS[dossier.dossierType]}</Detail>
         <Detail label="Mode de transport">{TRANSPORT_MODE_LABELS[dossier.transportMode]}</Detail>
         <Detail label="Nature de l'opération">{dossier.operationType}</Detail>
-        <Detail label="Priorité">
-          <StatusBadge status={dossier.priority} presentation={DOSSIER_PRIORITY} withDot={false} />
-        </Detail>
         <Detail label="Marchandises" wide>
           {dossier.goodsDescription && (
             <span className="whitespace-pre-line">{dossier.goodsDescription}</span>
@@ -117,6 +113,7 @@ function DossierSummary({ dossier }: { dossier: TransitDossier }) {
         </Detail>
         <Detail label="Lieu de chargement">{dossier.portOfLoading}</Detail>
         <Detail label="Lieu de déchargement">{dossier.portOfDischarge}</Detail>
+        <Detail label="Compagnie maritime">{dossier.shippingLine}</Detail>
         <Detail label="Navire ou vol">{dossier.vesselName}</Detail>
       </DetailCard>
 
@@ -208,7 +205,6 @@ export default function DossierDetailPage() {
           <span className="flex flex-wrap items-center gap-2">
             {current.subject}
             <StatusBadge status={current.status} presentation={DOSSIER_STATUS} />
-            <StatusBadge status={current.priority} presentation={DOSSIER_PRIORITY} withDot={false} />
             {current.archived && <Badge tone="muted">Archivé</Badge>}
           </span>
         }
@@ -284,7 +280,7 @@ export default function DossierDetailPage() {
           <TabsList>
             <TabsTrigger value="synthese">Synthèse</TabsTrigger>
             <TabsTrigger value="declarations">Déclarations</TabsTrigger>
-            <TabsTrigger value="bl">Connaissements</TabsTrigger>
+            <TabsTrigger value="bl">Connaissements (BL)</TabsTrigger>
             <TabsTrigger value="conteneurs">Conteneurs</TabsTrigger>
             <TabsTrigger value="frais">Frais</TabsTrigger>
             <TabsTrigger value="equipe">Équipe</TabsTrigger>

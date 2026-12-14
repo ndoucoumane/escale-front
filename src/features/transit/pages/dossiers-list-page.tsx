@@ -19,15 +19,8 @@ import { ALL, useUrlFilters } from '@/hooks/use-url-filters';
 import type { PageRequest } from '@/lib/api';
 import { dossierApi, dossierKeys, type DossierSearchParams } from '../api';
 import { DossierTable } from '../components/dossier-table';
-import {
-  DOSSIER_PRIORITIES,
-  DOSSIER_PRIORITY,
-  DOSSIER_STATUS,
-  DOSSIER_STATUSES,
-  DOSSIER_TYPE_LABELS,
-  DOSSIER_TYPES,
-} from '../constants';
-import type { DossierPriority, DossierSortField, DossierStatus, DossierType } from '../types';
+import { DOSSIER_STATUS, DOSSIER_STATUSES, DOSSIER_TYPE_LABELS, DOSSIER_TYPES } from '../constants';
+import type { DossierSortField, DossierStatus, DossierType } from '../types';
 
 /** Champ interrogé par la recherche : numéro de dossier, de déclaration, de BL ou de conteneur. */
 const SEARCH_FIELDS = {
@@ -45,12 +38,11 @@ type SearchField = keyof typeof SEARCH_FIELDS;
 const SORTS = {
   recents: { label: 'Plus récents', sort: { field: 'createdAt', direction: 'desc' } },
   maj: { label: 'Modifiés récemment', sort: { field: 'updatedAt', direction: 'desc' } },
-  priorite: { label: 'Priorité', sort: { field: 'priorityRank', direction: 'desc' } },
   livraison: { label: 'Livraison prévue', sort: { field: 'estimatedDeliveryDate', direction: 'asc' } },
 } as const satisfies Record<string, { label: string; sort: PageRequest<DossierSortField>['sort'] }>;
 type SortKey = keyof typeof SORTS;
 
-const FILTER_KEYS = ['q', 'champ', 'statut', 'type', 'priorite', 'mes', 'vue', 'tri'] as const;
+const FILTER_KEYS = ['q', 'champ', 'statut', 'type', 'mes', 'vue', 'tri'] as const;
 
 export default function DossiersListPage() {
   const { can } = useAuth();
@@ -64,12 +56,11 @@ export default function DossiersListPage() {
     [SEARCH_FIELDS[field].param]: values.q || undefined,
     status: values.statut ? [values.statut as DossierStatus] : undefined,
     dossierType: (values.type || undefined) as DossierType | undefined,
-    priority: (values.priorite || undefined) as DossierPriority | undefined,
     assignedUserId: values.mes ? me.id : undefined,
     archived,
   };
   const pageRequest: PageRequest<DossierSortField> = { page, size, sort: SORTS[sortKey].sort };
-  const filtered = Boolean(values.q || values.statut || values.type || values.priorite || values.mes);
+  const filtered = Boolean(values.q || values.statut || values.type || values.mes);
 
   const dossiers = useQuery({
     queryKey: dossierKeys.list(search, pageRequest),
@@ -170,19 +161,6 @@ export default function DossiersListPage() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={values.priorite || ALL} onValueChange={(priorite) => update({ priorite })}>
-              <SelectTrigger className="md:w-44" aria-label="Priorité">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Toutes priorités</SelectItem>
-                {DOSSIER_PRIORITIES.map((priority) => (
-                  <SelectItem key={priority} value={priority}>
-                    {DOSSIER_PRIORITY[priority].label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <Checkbox
                 checked={Boolean(values.mes)}
@@ -193,7 +171,7 @@ export default function DossiersListPage() {
             {filtered && (
               <Button
                 variant="ghost"
-                onClick={() => update({ q: null, statut: null, type: null, priorite: null, mes: null })}
+                onClick={() => update({ q: null, statut: null, type: null, mes: null })}
                 className="md:ml-auto"
               >
                 Réinitialiser

@@ -25,9 +25,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ErrorCodes, toApiError, type ApiError } from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { applyFieldErrors } from '@/lib/forms';
-import { BL_TYPE_LABELS, BL_TYPE_SHORT_LABELS } from '../../constants';
+import { BL_TYPE_LABELS, BL_TYPE_SHORT_LABELS, FREIGHT_TERMS_LABELS } from '../../constants';
 import { documentApi, documentKeys, type BillOfLadingRequest } from '../../documents-api';
-import type { BillOfLading, BillOfLadingType } from '../../types';
+import type { BillOfLading, BillOfLadingType, FreightTerms } from '../../types';
+import { ShippingLinePicker } from '../shipping-line-picker';
 import { AttachmentList, AttachmentsField } from './attachments';
 import { DetailsSheet } from './details-sheet';
 import { DocumentCard } from './document-card';
@@ -36,6 +37,9 @@ import { reportAttachmentFailures, useAttachmentDraft } from './use-attachment-d
 import { useInvalidateDocuments } from './use-invalidate-documents';
 
 const BL_TYPES = Object.keys(BL_TYPE_LABELS) as BillOfLadingType[];
+const FREIGHT_TERMS = Object.keys(FREIGHT_TERMS_LABELS) as FreightTerms[];
+/** Conditions de fret non renseignées (Radix Select n'accepte pas la chaîne vide). */
+const NO_FREIGHT = 'NONE';
 const text = (max: number) => z.string().trim().max(max, `${max} caractères maximum.`);
 
 const blSchema = z
@@ -49,10 +53,16 @@ const blSchema = z
     portOfDischarge: text(100),
     shipmentDate: z.string(),
     arrivalDate: z.string(),
+    freightTerms: z.enum([NO_FREIGHT, ...FREIGHT_TERMS] as [string, ...string[]]),
+    freightPayableAt: text(100),
   })
   .refine((v) => v.blType !== 'OTHER' || v.blTypeOther !== '', {
     path: ['blTypeOther'],
     message: 'Précisez le type de connaissement.',
+  })
+  .refine((v) => v.freightTerms !== 'PAYABLE_ELSEWHERE' || v.freightPayableAt !== '', {
+    path: ['freightPayableAt'],
+    message: 'Précisez le lieu de paiement du fret.',
   })
   .refine((v) => v.shipmentDate === '' || v.arrivalDate === '' || v.arrivalDate >= v.shipmentDate, {
     path: ['arrivalDate'],
@@ -69,6 +79,8 @@ const FIELDS = [
   'portOfDischarge',
   'shipmentDate',
   'arrivalDate',
+  'freightTerms',
+  'freightPayableAt',
 ] as const;
 const orNull = (value: string) => (value === '' ? null : value);
 
@@ -111,10 +123,13 @@ function BillOfLadingForm({
       portOfDischarge: bl?.portOfDischarge ?? '',
       shipmentDate: bl?.shipmentDate ?? '',
       arrivalDate: bl?.arrivalDate ?? '',
+      freightTerms: bl?.freightTerms ?? NO_FREIGHT,
+      freightPayableAt: bl?.freightPayableAt ?? '',
     },
   });
 
   const blType = useWatch({ control, name: 'blType' });
+  const freightTerms = useWatch({ control, name: 'freightTerms' });
   const attachments = useAttachmentDraft('BILL_OF_LADING', bl?.id ?? null);
 
   const onSubmit = handleSubmit(async (values) => {
@@ -130,6 +145,8 @@ function BillOfLadingForm({
         portOfDischarge: orNull(values.portOfDischarge),
         shipmentDate: orNull(values.shipmentDate),
         arrivalDate: orNull(values.arrivalDate),
+        freightTerms: values.freightTerms === NO_FREIGHT ? null : (values.freightTerms as FreightTerms),
+        freightPayableAt: values.freightTerms === 'PAYABLE_ELSEWHERE' ? values.freightPayableAt : null,
       });
       reportAttachmentFailures(await attachments.commit(saved.id));
       onDone();
@@ -225,7 +242,15 @@ function BillOfLadingForm({
             </FormField>
           )}
           <FormField label="Compagnie maritime" error={errors.shippingCompany?.message}>
-            {(field) => <Input {...field} {...register('shippingCompany')} autoComplete="off" />}
+            {(field) => (
+              <Controller
+                control={control}
+                name="shippingCompany"
+                render={({ field: { value, onChange } }) => (
+                  <ShippingLinePicker {...field} value={value} onChange={onChange} />
+                )}
+              />
+            )}
           </FormField>
           <FormField label="Navire" error={errors.vesselName?.message}>
             {(field) => <Input {...field} {...register('vesselName')} autoComplete="off" />}
@@ -242,6 +267,54 @@ function BillOfLadingForm({
           <FormField label="Date d'arrivée" error={errors.arrivalDate?.message}>
             {renderDate('arrivalDate')}
           </FormField>
+          <FormField
+            label="Conditions de fret"
+            error={errors.freightTerms?.message}
+            hint="Qui paie le transport maritime, et où."
+          >
+            {(field) => (
+              <Controller
+                control={control}
+                name="freightTerms"
+                render={({ field: { value, onChange } }) => (
+                  <Select
+                    value={value}
+                    onValueChange={(next) => {
+                      onChange(next);
+                      // Le lieu de paiement ne vaut que pour « Payable ailleurs » : il est effacé si l'on en sort.
+                      if (next !== 'PAYABLE_ELSEWHERE')
+                        setValue('freightPayableAt', '', { shouldValidate: false });
+                    }}
+                  >
+                    <SelectTrigger {...field}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="w-(--radix-select-trigger-width)">
+                      <SelectItem value={NO_FREIGHT}>Non renseigné</SelectItem>
+                      {FREIGHT_TERMS.map((terms) => (
+                        <SelectItem key={terms} value={terms}>
+                          {FREIGHT_TERMS_LABELS[terms]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            )}
+          </FormField>
+          {freightTerms === 'PAYABLE_ELSEWHERE' && (
+            <FormField label="Lieu de paiement du fret" required error={errors.freightPayableAt?.message}>
+              {(field) => (
+                <Input
+                  {...field}
+                  {...register('freightPayableAt')}
+                  autoComplete="off"
+                  placeholder="Ex. Paris"
+                  autoFocus={!bl?.freightPayableAt}
+                />
+              )}
+            </FormField>
+          )}
           <AttachmentsField draft={attachments} />
         </div>
       </DialogBody>
@@ -376,6 +449,13 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
                 { label: 'Port de déchargement', value: viewing.portOfDischarge },
                 { label: "Date d'embarquement", value: formatDate(viewing.shipmentDate) },
                 { label: "Date d'arrivée", value: formatDate(viewing.arrivalDate) },
+                {
+                  label: 'Conditions de fret',
+                  value: viewing.freightTerms && FREIGHT_TERMS_LABELS[viewing.freightTerms],
+                },
+                ...(viewing.freightTerms === 'PAYABLE_ELSEWHERE'
+                  ? [{ label: 'Lieu de paiement du fret', value: viewing.freightPayableAt }]
+                  : []),
                 { label: 'Dossier', value: viewing.dossierNumber },
                 { label: 'Modifié le', value: formatDateTime(viewing.updatedAt) },
                 {

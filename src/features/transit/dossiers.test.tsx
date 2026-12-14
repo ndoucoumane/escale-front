@@ -26,6 +26,7 @@ const dossier: TransitDossier = {
   destinationCountry: 'SN',
   portOfLoading: 'Shanghai',
   portOfDischarge: 'Dakar',
+  shippingLine: null,
   vesselName: null,
   departureDate: null,
   arrivalDate: null,
@@ -33,7 +34,6 @@ const dossier: TransitDossier = {
   actualDeliveryDate: null,
   status: 'IN_PROGRESS',
   allowedTransitions: ['BLOCKED', 'COMPLETED', 'CANCELLED'],
-  priority: 'NORMAL',
   assignedUser: null,
   editable: true,
   archived: false,
@@ -75,7 +75,7 @@ describe('Dossiers de transit', () => {
     expect(params.dossierNumber).toBeUndefined();
   });
 
-  it("exige le client et des dates cohérentes avant l'envoi", async () => {
+  it("exige le client avant de passer à l'étape suivante", async () => {
     renderApp({
       permissions: AGENT,
       routes: [{ path: '/dossiers/nouveau', element: <DossierCreatePage /> }],
@@ -84,15 +84,36 @@ describe('Dossiers de transit', () => {
 
     const ue = userEvent.setup();
     await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
+    await ue.click(screen.getByRole('button', { name: /Suivant/ }));
+
+    expect(await screen.findByText('Choisissez le client du dossier.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Client et nature du dossier' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Créer le dossier' })).not.toBeInTheDocument();
+  });
+
+  it('refuse des dates incohérentes à l’étape des dates', async () => {
+    apiMock
+      .onGet('/clients/c-1')
+      .reply(200, envelope({ ...dossier.client, clientType: 'COMPANY', version: 1 }));
+    renderApp({
+      permissions: AGENT,
+      routes: [{ path: '/dossiers/nouveau', element: <DossierCreatePage /> }],
+      initialPath: '/dossiers/nouveau?client=c-1',
+    });
+
+    const ue = userEvent.setup();
+    await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
+    await ue.click(screen.getByRole('button', { name: /Suivant/ }));
+    await ue.click(await screen.findByRole('button', { name: /Suivant/ }));
     // Départ aujourd'hui, arrivée la veille (le calendrier s'ouvre sur le jour courant).
-    await ue.click(screen.getByLabelText('Départ'));
+    await ue.click(await screen.findByLabelText('Départ'));
     await ue.keyboard('{Enter}');
     await ue.click(screen.getByLabelText('Arrivée'));
     await ue.keyboard('{ArrowLeft}{Enter}');
-    await ue.click(screen.getByRole('button', { name: 'Créer le dossier' }));
+    await ue.click(screen.getByRole('button', { name: /Suivant/ }));
 
-    expect(await screen.findByText('Choisissez le client du dossier.')).toBeInTheDocument();
-    expect(screen.getByText("L'arrivée précède le départ.")).toBeInTheDocument();
+    expect(await screen.findByText("L'arrivée précède le départ.")).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dates' })).toBeInTheDocument();
     expect(apiMock.history.post).toHaveLength(0);
   });
 
@@ -112,15 +133,21 @@ describe('Dossiers de transit', () => {
 
     const ue = userEvent.setup();
     await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
-    await ue.click(screen.getByRole('button', { name: 'Créer le dossier' }));
+    await ue.click(screen.getByRole('button', { name: /Suivant/ }));
+    await ue.click(await screen.findByLabelText('Compagnie maritime'));
+    await ue.type(screen.getByLabelText('Rechercher une compagnie maritime'), 'hapag');
+    await ue.click(screen.getByRole('option', { name: 'Hapag-Lloyd' }));
+    await ue.click(screen.getByRole('button', { name: /Suivant/ }));
+    await ue.click(await screen.findByRole('button', { name: /Suivant/ }));
+    await ue.click(await screen.findByRole('button', { name: 'Créer le dossier' }));
 
     expect(await screen.findByText('Dossier créé')).toBeInTheDocument();
     expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
       clientId: 'c-1',
       subject: 'Import test',
       dossierType: 'IMPORT',
-      priority: 'NORMAL',
       originCountry: null,
+      shippingLine: 'Hapag-Lloyd',
       departureDate: null,
       assignedUserId: null,
     });
@@ -195,12 +222,18 @@ describe('Dossiers de transit', () => {
   });
 
   it('se désigne responsable à la création sans droit d’affectation', async () => {
+    apiMock
+      .onGet('/clients/c-1')
+      .reply(200, envelope({ ...dossier.client, clientType: 'COMPANY', version: 1 }));
     renderApp({
       permissions: AGENT,
       routes: [{ path: '/dossiers/nouveau', element: <DossierCreatePage /> }],
-      initialPath: '/dossiers/nouveau',
+      initialPath: '/dossiers/nouveau?client=c-1',
     });
-    await userEvent.setup().click(await screen.findByLabelText('Responsable principal'));
+    const ue = userEvent.setup();
+    await ue.type(await screen.findByLabelText(/Objet/), 'Import test');
+    for (let i = 0; i < 3; i++) await ue.click(await screen.findByRole('button', { name: /Suivant/ }));
+    await ue.click(await screen.findByLabelText('Responsable principal'));
     const options = await screen.findAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([
       'Non désigné',

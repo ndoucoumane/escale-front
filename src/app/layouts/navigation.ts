@@ -27,6 +27,12 @@ export const navigation: NavGroup[] = [
     label: 'Opérations',
     items: [
       {
+        label: 'Clients',
+        icon: Building2,
+        to: paths.clients,
+        requirement: { allOf: [Permissions.CLIENT_READ] },
+      },
+      {
         label: 'Dossiers de transit',
         icon: FolderKanban,
         to: paths.dossiers,
@@ -37,12 +43,6 @@ export const navigation: NavGroup[] = [
         icon: Container,
         to: paths.containers,
         requirement: { allOf: [Permissions.TRANSIT_DOSSIER_READ] },
-      },
-      {
-        label: 'Clients',
-        icon: Building2,
-        to: paths.clients,
-        requirement: { allOf: [Permissions.CLIENT_READ] },
       },
     ],
   },

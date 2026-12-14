@@ -193,7 +193,8 @@ function BillOfLadingForm({
                     <SelectTrigger {...field}>
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    {/* Calé sur la largeur du champ : les libellés longs ne débordent pas du formulaire. */}
+                    <SelectContent className="w-(--radix-select-trigger-width)">
                       {BL_TYPES.map((type) => (
                         <SelectItem key={type} value={type}>
                           {BL_TYPE_LABELS[type]}
@@ -395,7 +396,7 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
         }
       />
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent size="lg">
+        <DialogContent size="xl">
           {editing !== null && (
             <BillOfLadingForm
               dossierId={dossierId}

@@ -14,6 +14,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useAuth, useCurrentUser } from '@/features/auth/auth-context';
 import { paths } from '@/app/router/paths';
+import { cn } from '@/lib/utils';
 import { GlobalSearch } from '@/features/transit/components/global-search';
 import { Permissions } from '@/features/auth/permissions';
 import { Breadcrumb } from './breadcrumb';
@@ -57,15 +58,48 @@ function UserMenu() {
   );
 }
 
+const SIDEBAR_STORAGE_KEY = 'escale.sidebar.collapsed';
+
+/** Barre latérale pliée ou dépliée, mémorisée dans le navigateur (simple confort, sans garantie). */
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = React.useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const update = React.useCallback((next: boolean) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+    } catch {
+      // Stockage indisponible (navigation privée) : la préférence vaut pour la session.
+    }
+  }, []);
+  return [collapsed, update] as const;
+}
+
 /** Cadre des pages connectées : barre latérale (tiroir sur mobile), en-tête avec fil d'Ariane. */
 export function AppShell() {
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [collapsed, setCollapsed] = useSidebarCollapsed();
   const { can } = useAuth();
 
   return (
-    <div className="min-h-dvh bg-background lg:pl-72">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 lg:block">
-        <SidebarContent />
+    <div
+      className={cn(
+        'min-h-dvh bg-background transition-[padding] duration-300',
+        collapsed ? 'lg:pl-[88px]' : 'lg:pl-72',
+      )}
+    >
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 hidden transition-[width] duration-300 lg:block',
+          collapsed ? 'w-[88px]' : 'w-72',
+        )}
+      >
+        <SidebarContent collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

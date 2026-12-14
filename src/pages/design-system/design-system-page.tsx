@@ -76,9 +76,8 @@ const palette = [
   { name: 'Vert menthe', token: 'brand-100', hex: '#DDF2E5', className: 'bg-brand-100' },
   { name: 'Vert menthe clair', token: 'brand-50', hex: '#EFF8F2', className: 'bg-brand-50' },
   { name: 'Blanc', token: 'surface', hex: '#FFFFFF', className: 'bg-surface' },
-  { name: 'Gris très clair', token: 'background', hex: '#F6F8F7', className: 'bg-background' },
-  { name: 'Texte', token: 'foreground', hex: '#1C2922', className: 'bg-foreground' },
-  { name: 'Texte secondaire', token: 'muted-foreground', hex: '#718078', className: 'bg-muted-foreground' },
+  { name: 'Texte', token: 'foreground', hex: '#111111', className: 'bg-foreground' },
+  { name: 'Texte secondaire', token: 'muted-foreground', hex: '#111111', className: 'bg-muted-foreground' },
   { name: 'Or — accent', token: 'gold', hex: '#C9A34A', className: 'bg-gold' },
 ];
 
@@ -226,10 +225,10 @@ export default function DesignSystemPage() {
             <p className="font-display text-3xl font-semibold tracking-tight">
               Votre logistique, notre engagement.
             </p>
-            <p className="font-display text-xl font-semibold">Titre de section — Nunito</p>
+            <p className="font-display text-xl font-semibold">Titre de section — Plus Jakarta Sans</p>
             <p className="text-sm">
-              Texte courant — Source Sans 3. Une gestion plus simple, plus fluide et plus performante de vos
-              opérations de transit et de logistique.
+              Texte courant — Plus Jakarta Sans. Une gestion plus simple, plus fluide et plus performante de
+              vos opérations de transit et de logistique.
             </p>
             <p className="text-[13px] text-muted-foreground">
               Texte secondaire, métadonnées et aides contextuelles.

@@ -131,10 +131,13 @@ export default function DashboardPage() {
                 ) : counts ? (
                   <StatusBreakdown counts={counts} />
                 ) : (
-                  <div className="space-y-3">
-                    {Array.from({ length: 7 }, (_, i) => (
-                      <Skeleton key={i} className="h-5 w-full" />
-                    ))}
+                  <div className="flex flex-col items-center gap-6 sm:flex-row lg:flex-col xl:flex-row">
+                    <Skeleton className="size-44 shrink-0 rounded-full" />
+                    <div className="w-full flex-1 space-y-2">
+                      {Array.from({ length: 7 }, (_, i) => (
+                        <Skeleton key={i} className="h-4 w-full" />
+                      ))}
+                    </div>
                   </div>
                 )}
               </CardContent>

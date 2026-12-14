@@ -22,6 +22,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { Permissions } from '@/features/auth/permissions';
 import { clientPath, dossierEditPath } from '@/app/router/paths';
 import { countryName } from '@/lib/countries';
+import { cn } from '@/lib/utils';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { dossierApi, dossierKeys } from '../api';
 import { BillsOfLadingTab } from '../components/documents/bills-of-lading-tab';
@@ -67,11 +68,12 @@ function DetailCard({
   className?: string;
 }) {
   return (
-    <Card className={className}>
-      <CardHeader>
+    <Card className={cn('overflow-hidden', className)}>
+      {/* En-tête en bande vert menthe sur toute la largeur, séparée du contenu par un filet. */}
+      <CardHeader className="items-center border-b border-border bg-brand-50 py-3.5">
         <CardTitle>{title}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="pt-5">
         <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">{children}</dl>
       </CardContent>
     </Card>

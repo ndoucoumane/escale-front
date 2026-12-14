@@ -77,6 +77,18 @@ describe('Utilisateurs', () => {
     );
   });
 
+  it('signale les comptes désactivés dans la liste', async () => {
+    apiMock.onGet('/users').reply(200, pageOf([{ ...agent, enabled: false }]));
+    renderApp({
+      permissions: ['USER_READ', 'ROLE_READ'],
+      routes: [{ path: '/utilisateurs', element: <UsersListPage /> }],
+      initialPath: '/utilisateurs',
+    });
+
+    const row = (await screen.findByRole('link', { name: 'Moussa Fall' })).closest('tr');
+    expect(within(row as HTMLElement).getByText('Compte désactivé')).toBeInTheDocument();
+  });
+
   it('désactive un autre utilisateur après confirmation', async () => {
     // Faux backend avec état : le rechargement qui suit la désactivation renvoie le compte désactivé.
     let current = agent;

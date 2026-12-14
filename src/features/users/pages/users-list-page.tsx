@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronRight, Plus, Users } from 'lucide-react';
+import { ChevronRight, Plus, PowerOff, Users } from 'lucide-react';
 import { PageHeader } from '@/components/common/page-header';
 import { SearchInput } from '@/components/common/search-input';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -218,7 +218,14 @@ export default function UsersListPage() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <StatusBadge status={accountState(user)} presentation={USER_ACCOUNT_STATE} />
+                          {user.enabled ? (
+                            <StatusBadge status={accountState(user)} presentation={USER_ACCOUNT_STATE} />
+                          ) : (
+                            <Badge tone="danger">
+                              <PowerOff className="size-3.5" aria-hidden="true" />
+                              Compte désactivé
+                            </Badge>
+                          )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-muted-foreground">
                           {user.lastLoginAt ? (

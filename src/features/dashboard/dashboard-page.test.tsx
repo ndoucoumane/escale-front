@@ -32,6 +32,7 @@ function renderDashboard(permissions: string[]) {
     status: 'authenticated',
     user,
     sessionEndedReason: null,
+    signedOut: false,
     permissions: granted,
     login: async () => {},
     logout: async () => {},

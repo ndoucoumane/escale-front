@@ -13,14 +13,20 @@ export interface LoginLocationState {
   from?: string;
 }
 
-/** Routes réservées aux utilisateurs connectés ; sinon redirection vers la connexion. */
+/**
+ * Routes réservées aux utilisateurs connectés ; sinon redirection vers la connexion.
+ * Après une déconnexion volontaire, la page quittée n'est pas mémorisée : la connexion suivante
+ * (peut-être d'un autre utilisateur) ouvre le tableau de bord.
+ */
 export function RequireAuth() {
-  const { status } = useAuth();
+  const { status, signedOut } = useAuth();
   const location = useLocation();
 
   if (status === 'restoring') return <FullPageLoader />;
   if (status === 'anonymous') {
-    const state: LoginLocationState = { from: location.pathname + location.search + location.hash };
+    const state: LoginLocationState = signedOut
+      ? {}
+      : { from: location.pathname + location.search + location.hash };
     return <Navigate to={paths.login} replace state={state} />;
   }
   return <Outlet />;

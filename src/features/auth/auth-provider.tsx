@@ -10,6 +10,7 @@ interface AuthState {
   status: AuthStatus;
   user: CurrentUser | null;
   sessionEndedReason: ApiError | null;
+  signedOut: boolean;
 }
 
 /**
@@ -22,6 +23,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     status: 'restoring',
     user: null,
     sessionEndedReason: null,
+    signedOut: false,
   });
 
   React.useEffect(() => {
@@ -30,12 +32,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshAccessToken()
       .then(() => authApi.me())
       .then((user) => {
-        if (active) setState({ status: 'authenticated', user, sessionEndedReason: null });
+        if (active) setState({ status: 'authenticated', user, sessionEndedReason: null, signedOut: false });
       })
       .catch(() => {
         // Pas de session valide : cas normal d'un premier accès, aucun message à afficher.
         tokenStore.clear();
-        if (active) setState({ status: 'anonymous', user: null, sessionEndedReason: null });
+        if (active) setState({ status: 'anonymous', user: null, sessionEndedReason: null, signedOut: false });
       });
     return () => {
       active = false;
@@ -48,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         queryClient.clear();
         setState((current) =>
           current.status === 'authenticated'
-            ? { status: 'anonymous', user: null, sessionEndedReason: reason }
+            ? { status: 'anonymous', user: null, sessionEndedReason: reason, signedOut: false }
             : current,
         );
       }),
@@ -60,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     tokenStore.set(accessToken);
     try {
       const user = await authApi.me();
-      setState({ status: 'authenticated', user, sessionEndedReason: null });
+      setState({ status: 'authenticated', user, sessionEndedReason: null, signedOut: false });
     } catch (error) {
       tokenStore.clear();
       throw error;
@@ -75,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       tokenStore.clear();
       queryClient.clear();
-      setState({ status: 'anonymous', user: null, sessionEndedReason: null });
+      setState({ status: 'anonymous', user: null, sessionEndedReason: null, signedOut: true });
     }
   }, [queryClient]);
 

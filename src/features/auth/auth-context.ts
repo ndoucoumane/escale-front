@@ -11,6 +11,8 @@ export interface AuthContextValue {
   user: CurrentUser | null;
   /** Raison de la dernière fin de session subie (expirée, révoquée), affichée sur l'écran de connexion. */
   sessionEndedReason: ApiError | null;
+  /** Vrai après une déconnexion volontaire : la page quittée n'est pas rouverte à la connexion suivante. */
+  signedOut: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   /** Permissions effectives de l'utilisateur connecté (vide sans session). */

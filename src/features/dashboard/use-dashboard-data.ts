@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { clientApi, clientKeys } from '@/features/clients/api';
 import { DOSSIER_STATUSES } from '@/features/transit/constants';
 import { dossierApi, dossierKeys, type DossierSearchParams } from '@/features/transit/api';
@@ -68,11 +68,14 @@ export function useActiveClientCount(enabled: boolean) {
 
 export const RECENT_DOSSIERS_SHOWN = 6;
 
-export function useRecentDossiers(enabled: boolean) {
+/** Derniers dossiers modifiés, éventuellement filtrés par fragment de numéro. */
+export function useRecentDossiers(enabled: boolean, dossierNumber = '') {
   const page = { size: RECENT_DOSSIERS_SHOWN, sort: { field: 'updatedAt', direction: 'desc' } } as const;
+  const params: DossierSearchParams = dossierNumber ? { dossierNumber } : {};
   return useQuery({
-    queryKey: dossierKeys.list({}, page),
-    queryFn: () => dossierApi.search({}, page),
+    queryKey: dossierKeys.list(params, page),
+    queryFn: () => dossierApi.search(params, page),
     enabled,
+    placeholderData: keepPreviousData,
   });
 }

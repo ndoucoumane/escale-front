@@ -22,6 +22,7 @@ export const Permissions = {
   TRANSIT_DOSSIER_ARCHIVE: 'TRANSIT_DOSSIER_ARCHIVE',
   TRANSIT_DOSSIER_ASSIGN: 'TRANSIT_DOSSIER_ASSIGN',
   TRANSIT_FEE_MANAGE: 'TRANSIT_FEE_MANAGE',
+  TRANSIT_FREE_TIME_MANAGE: 'TRANSIT_FREE_TIME_MANAGE',
 } as const;
 
 export type Permission = (typeof Permissions)[keyof typeof Permissions];

@@ -46,7 +46,6 @@ const blSchema = z
   .object({
     blNumber: z.string().trim().min(1, 'Saisissez le numéro du BL.').max(50, '50 caractères maximum.'),
     blType: z.enum(BL_TYPES as [BillOfLadingType, ...BillOfLadingType[]]),
-    blTypeOther: text(100),
     shippingCompany: text(100),
     vesselName: text(100),
     portOfLoading: text(100),
@@ -55,10 +54,6 @@ const blSchema = z
     arrivalDate: z.string(),
     freightTerms: z.enum([NO_FREIGHT, ...FREIGHT_TERMS] as [string, ...string[]]),
     freightPayableAt: text(100),
-  })
-  .refine((v) => v.blType !== 'OTHER' || v.blTypeOther !== '', {
-    path: ['blTypeOther'],
-    message: 'Précisez le type de connaissement.',
   })
   .refine((v) => v.freightTerms !== 'PAYABLE_ELSEWHERE' || v.freightPayableAt !== '', {
     path: ['freightPayableAt'],
@@ -72,7 +67,6 @@ type BlValues = z.infer<typeof blSchema>;
 const FIELDS = [
   'blNumber',
   'blType',
-  'blTypeOther',
   'shippingCompany',
   'vesselName',
   'portOfLoading',
@@ -115,8 +109,7 @@ function BillOfLadingForm({
     resolver: zodResolver(blSchema),
     defaultValues: {
       blNumber: bl?.blNumber ?? '',
-      blType: bl?.blType ?? 'MASTER',
-      blTypeOther: bl?.blTypeOther ?? '',
+      blType: bl?.blType ?? 'ORIGINAL',
       shippingCompany: bl?.shippingCompany ?? '',
       vesselName: bl?.vesselName ?? '',
       portOfLoading: bl?.portOfLoading ?? '',
@@ -128,7 +121,6 @@ function BillOfLadingForm({
     },
   });
 
-  const blType = useWatch({ control, name: 'blType' });
   const freightTerms = useWatch({ control, name: 'freightTerms' });
   const attachments = useAttachmentDraft('BILL_OF_LADING', bl?.id ?? null);
 
@@ -138,7 +130,6 @@ function BillOfLadingForm({
       const saved = await mutation.mutateAsync({
         blNumber: values.blNumber,
         blType: values.blType,
-        blTypeOther: values.blType === 'OTHER' ? values.blTypeOther : null,
         shippingCompany: orNull(values.shippingCompany),
         vesselName: orNull(values.vesselName),
         portOfLoading: orNull(values.portOfLoading),
@@ -199,14 +190,7 @@ function BillOfLadingForm({
                 control={control}
                 name="blType"
                 render={({ field: { value, onChange } }) => (
-                  <Select
-                    value={value}
-                    onValueChange={(next) => {
-                      onChange(next);
-                      // La précision ne vaut que pour « Autre » : elle est effacée si l'on en sort.
-                      if (next !== 'OTHER') setValue('blTypeOther', '', { shouldValidate: false });
-                    }}
-                  >
+                  <Select value={value} onValueChange={onChange}>
                     <SelectTrigger {...field}>
                       <SelectValue />
                     </SelectTrigger>
@@ -223,24 +207,6 @@ function BillOfLadingForm({
               />
             )}
           </FormField>
-          {blType === 'OTHER' && (
-            <FormField
-              label="Précisez le type de connaissement"
-              required
-              error={errors.blTypeOther?.message}
-              className="sm:col-span-2"
-            >
-              {(field) => (
-                <Input
-                  {...field}
-                  {...register('blTypeOther')}
-                  autoComplete="off"
-                  placeholder="Saisissez le type de connaissement"
-                  autoFocus={!bl?.blTypeOther}
-                />
-              )}
-            </FormField>
-          )}
           <FormField label="Compagnie maritime" error={errors.shippingCompany?.message}>
             {(field) => (
               <Controller
@@ -351,7 +317,7 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
     <>
       <DocumentCard
         title="Connaissements (BL)"
-        description="Connaissements principaux (Master) et maison (House) rattachés au dossier."
+        description="BL originaux, Sea Waybills et copies de BL rattachés au dossier."
         addLabel="Ajouter"
         onAdd={canEdit ? () => setEditing('new') : undefined}
         query={bills}
@@ -388,9 +354,8 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
                     </button>
                   </TableCell>
                   <TableCell>
-                    <Badge tone={bl.blType === 'MASTER' ? 'brand' : 'neutral'}>
+                    <Badge tone={bl.blType === 'ORIGINAL' ? 'brand' : 'neutral'}>
                       {BL_TYPE_SHORT_LABELS[bl.blType]}
-                      {bl.blType === 'OTHER' && bl.blTypeOther && ` : ${bl.blTypeOther}`}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -437,10 +402,7 @@ export function BillsOfLadingTab({ dossierId, canEdit }: { dossierId: string; ca
             ? [
                 {
                   label: 'Type de connaissement',
-                  value:
-                    viewing.blType === 'OTHER' && viewing.blTypeOther
-                      ? `${BL_TYPE_LABELS.OTHER} : ${viewing.blTypeOther}`
-                      : BL_TYPE_LABELS[viewing.blType],
+                  value: BL_TYPE_LABELS[viewing.blType],
                   wide: true,
                 },
                 { label: 'Compagnie maritime', value: viewing.shippingCompany },

@@ -7,11 +7,10 @@ import { formatNumber } from '@/lib/format';
 /**
  * Couleur de chaque statut dans le diagramme, alignée sur la tonalité de son badge. Les teintes
  * voisines dans l'ordre du cycle de vie restent distinctes, y compris pour un lecteur daltonien ;
- * Brouillon et Clôturé restent volontairement gris (statuts inactifs). La légende écrit libellé
+ * Clôturé reste volontairement gris (statut inactif). La légende écrit libellé
  * et valeur : la couleur n'est jamais seule à porter l'information.
  */
 const STATUS_COLORS: Record<DossierStatus, string> = {
-  DRAFT: '#7a8680',
   OPEN: '#2f6fc0',
   IN_PROGRESS: '#3d9a64',
   BLOCKED: '#d4961c',

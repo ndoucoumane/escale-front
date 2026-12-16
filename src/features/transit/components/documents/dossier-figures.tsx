@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Container, FileText, Receipt, Ship, Users } from 'lucide-react';
+import { Container, FileText, Plane, Receipt, Ship, Users } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMoney, formatNumber, formatWeightKg } from '@/lib/format';
-import { CUSTOMS_STATUS } from '../../constants';
+import { cn } from '@/lib/utils';
+import { CUSTOMS_STATUS, transportDocuments } from '../../constants';
 import { documentApi, documentKeys } from '../../documents-api';
-import type { CustomsStatus } from '../../types';
+import type { CustomsStatus, TransportMode } from '../../types';
 
 interface FigureProps {
   icon: React.ReactNode;
@@ -37,12 +38,17 @@ function Figure({ icon, label, value, detail, onOpen }: FigureProps) {
   );
 }
 
-/** Chiffres clés du dossier (`GET /summary`) ; chaque carte ouvre l'onglet correspondant. */
+/**
+ * Chiffres clés du dossier (`GET /summary`) ; chaque carte ouvre l'onglet correspondant. BL et LTA suivent
+ * le mode de transport, comme leurs onglets.
+ */
 export function DossierFigures({
   dossierId,
+  transportMode,
   onOpenTab,
 }: {
   dossierId: string;
+  transportMode: TransportMode;
   onOpenTab: (tab: string) => void;
 }) {
   const summary = useQuery({
@@ -61,7 +67,9 @@ export function DossierFigures({
     );
   }
 
-  const { declarations, billOfLadingCount, containers, fees, activeAssignees } = summary.data;
+  const { declarations, billOfLadingCount, airWaybillCount, containers, fees, activeAssignees } =
+    summary.data;
+  const documents = transportDocuments(transportMode, summary.data);
   const feeCount = fees.reduce((sum, total) => sum + total.count, 0);
   const toPay = fees
     .filter((total) => total.toPay > 0)
@@ -74,7 +82,12 @@ export function DossierFigures({
   const lead = activeAssignees.find((a) => a.role === 'LEAD');
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+    <div
+      className={cn(
+        'grid gap-4 sm:grid-cols-2 lg:grid-cols-3',
+        documents.billsOfLading && documents.airWaybills ? '2xl:grid-cols-6' : '2xl:grid-cols-5',
+      )}
+    >
       <Figure
         icon={<FileText />}
         label="Déclarations"
@@ -82,13 +95,24 @@ export function DossierFigures({
         detail={byStatus || 'Aucune déclaration'}
         onOpen={() => onOpenTab('declarations')}
       />
-      <Figure
-        icon={<Ship />}
-        label="Connaissements (BL)"
-        value={billOfLadingCount}
-        detail={billOfLadingCount ? 'Principaux et maisons' : 'Aucun BL'}
-        onOpen={() => onOpenTab('bl')}
-      />
+      {documents.billsOfLading && (
+        <Figure
+          icon={<Ship />}
+          label="Connaissements (BL)"
+          value={billOfLadingCount}
+          detail={billOfLadingCount ? 'Originaux, Sea Waybills, copies' : 'Aucun BL'}
+          onOpen={() => onOpenTab('bl')}
+        />
+      )}
+      {documents.airWaybills && (
+        <Figure
+          icon={<Plane />}
+          label="LTA"
+          value={airWaybillCount}
+          detail={airWaybillCount ? 'MAWB et HAWB' : 'Aucune LTA'}
+          onOpen={() => onOpenTab('lta')}
+        />
+      )}
       <Figure
         icon={<Container />}
         label="Conteneurs"

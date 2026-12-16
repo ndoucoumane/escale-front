@@ -22,7 +22,7 @@ import { DossierTable } from '../components/dossier-table';
 import { DOSSIER_STATUS, DOSSIER_STATUSES, DOSSIER_TYPE_LABELS, DOSSIER_TYPES } from '../constants';
 import type { DossierSortField, DossierStatus, DossierType } from '../types';
 
-/** Champ interrogé par la recherche : numéro de dossier, de déclaration, de BL ou de conteneur. */
+/** Champ interrogé par la recherche : numéro de dossier, de déclaration, de BL, de LTA ou de conteneur. */
 const SEARCH_FIELDS = {
   numero: { label: 'N° de dossier', param: 'dossierNumber', placeholder: 'Ex. ESC-2026-00042' },
   declaration: {
@@ -31,6 +31,7 @@ const SEARCH_FIELDS = {
     placeholder: 'Numéro de déclaration…',
   },
   bl: { label: 'N° de BL', param: 'blNumber', placeholder: 'Numéro de connaissement…' },
+  lta: { label: 'N° de LTA', param: 'awbNumber', placeholder: 'Ex. 057-12345675' },
   conteneur: { label: 'N° de conteneur', param: 'containerNumber', placeholder: 'Ex. CSQU3054383' },
 } as const;
 type SearchField = keyof typeof SEARCH_FIELDS;

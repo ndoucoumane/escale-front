@@ -20,7 +20,6 @@ export const paths = {
   roles: '/roles',
   roleCreate: '/roles/nouveau',
   roleDetail: '/roles/:roleId',
-  designSystem: '/design-system',
 } as const;
 
 export const userPath = (id: string) => `${paths.users}/${id}`;

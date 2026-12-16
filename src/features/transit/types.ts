@@ -2,18 +2,54 @@ import type { IsoDate, IsoInstant, Uuid } from '@/lib/api';
 import type { ClientSummary } from '@/features/clients/types';
 import type { UserSummary } from '@/features/users/types';
 
-export type DossierStatus =
-  'DRAFT' | 'OPEN' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'CLOSED' | 'CANCELLED';
+export type DossierStatus = 'OPEN' | 'IN_PROGRESS' | 'BLOCKED' | 'COMPLETED' | 'CLOSED' | 'CANCELLED';
 export type DossierType = 'IMPORT' | 'EXPORT' | 'TRANSIT' | 'OTHER';
 export type TransportMode = 'MARITIME' | 'AERIEN' | 'ROUTIER' | 'FERROVIAIRE' | 'MULTIMODAL' | 'OTHER';
 export type CustomsStatus = 'DRAFT' | 'LODGED' | 'UNDER_INSPECTION' | 'RELEASED' | 'REJECTED' | 'CANCELLED';
-export type BillOfLadingType = 'MASTER' | 'HOUSE' | 'OTHER';
+/** Types de BL utilisés par Escale : original, Sea Waybill ou copie. */
+export type BillOfLadingType = 'ORIGINAL' | 'SEAWAY_BILL' | 'COPY';
+/** LTA principale (MAWB, compagnie aérienne) ou maison (HAWB, groupeur). */
+export type AirWaybillType = 'MASTER' | 'HOUSE';
 export type FreightTerms = 'PREPAID' | 'COLLECT' | 'PAYABLE_ELSEWHERE';
 export type ContainerType = 'DRY' | 'REEFER' | 'OPEN_TOP' | 'FLAT_RACK' | 'TANK' | 'HIGH_CUBE' | 'OTHER';
 export type AssignmentRole = 'LEAD' | 'SUPPORT';
 export type CustomsCircuit = 'GREEN' | 'YELLOW' | 'RED';
-export type FeeType = 'BAD_INVOICE' | 'PORT_TAX' | 'HANDLING' | 'BSC' | 'ESCORT' | 'BRIGADE' | 'OTHER';
+export type FeeType =
+  | 'BAD_INVOICE'
+  | 'AIR_WAYBILL'
+  | 'PORT_TAX'
+  | 'HANDLING'
+  | 'BSC'
+  | 'ESCORT'
+  | 'BRIGADE'
+  | 'DEMURRAGE'
+  | 'DETENTION'
+  | 'STORAGE'
+  | 'OTHER';
+/** Période de franchise : surestaries (plein, au port) puis détention (vide, à rendre au dépôt). */
+export type FreeTimeKind = 'DEMURRAGE' | 'DETENTION';
+export type FreeTimeStatus =
+  'NOT_TRACKED' | 'RUNNING' | 'EXPIRING' | 'EXCEEDED' | 'ENDED_IN_TIME' | 'ENDED_LATE';
 export type FeePaymentStatus = 'TO_PAY' | 'PAID';
+/**
+ * Traitement de la facture BAD / BSC (BESC) par la douane ou le COSEC. « Renvoyé » : informations à
+ * compléter ; il ne s'atteint et ne se quitte que par un renvoi puis une resoumission.
+ */
+export type BescStatus = 'IN_PROGRESS' | 'RETURNED' | 'VALIDATED';
+/** Organisme qui renvoie la facture BAD / BSC. */
+export type BadReturnIssuer = 'CUSTOMS' | 'COSEC' | 'SHIPPING_LINE';
+
+/** `BadReturnResponse` : renvoi d'une facture BAD / BSC, clos à sa resoumission. */
+export interface BadReturn {
+  id: Uuid;
+  returnedOn: IsoDate;
+  returnedBy: BadReturnIssuer;
+  /** Informations manquantes. */
+  reason: string;
+  /** Null tant que le renvoi attend d'être complété. */
+  resubmittedOn: IsoDate | null;
+  createdAt: IsoInstant;
+}
 
 /** Champs de tri acceptés par `GET /transit/dossiers`. */
 export type DossierSortField =
@@ -75,6 +111,7 @@ export interface TransitDossierSummary {
   activeAssignees: { user: UserSummary; role: AssignmentRole; since: IsoInstant }[];
   declarations: { total: number; byStatus: Partial<Record<CustomsStatus, number>> };
   billOfLadingCount: number;
+  airWaybillCount: number;
   containers: { count: number; totalGrossWeightKg: number | null; totalPackages: number };
   /** Par devise : les montants de devises différentes ne s'additionnent pas. */
   fees: FeeTotal[];
@@ -119,8 +156,6 @@ export interface BillOfLading {
   dossierNumber: string;
   blNumber: string;
   blType: BillOfLadingType;
-  /** Précision du type lorsque `blType` vaut OTHER ; null sinon. */
-  blTypeOther: string | null;
   shippingCompany: string | null;
   vesselName: string | null;
   portOfLoading: string | null;
@@ -130,6 +165,28 @@ export interface BillOfLading {
   freightTerms: FreightTerms | null;
   /** Lieu de paiement lorsque `freightTerms` vaut PAYABLE_ELSEWHERE ; null sinon. */
   freightPayableAt: string | null;
+  createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `AirWaybillResponse` : lettre de transport aérien, l'équivalent aérien du BL. */
+export interface AirWaybill {
+  id: Uuid;
+  dossierId: Uuid;
+  dossierNumber: string;
+  awbNumber: string;
+  awbType: AirWaybillType;
+  airline: string | null;
+  flightNumber: string | null;
+  airportOfDeparture: string | null;
+  airportOfDestination: string | null;
+  flightDate: IsoDate | null;
+  arrivalDate: IsoDate | null;
+  packageCount: number | null;
+  grossWeightKg: number | null;
+  /** Poids facturé par la compagnie : jamais inférieur au poids brut. */
+  chargeableWeightKg: number | null;
   createdAt: IsoInstant;
   updatedAt: IsoInstant;
   version: number;
@@ -146,6 +203,20 @@ export interface Container {
   createdAt: IsoInstant;
 }
 
+/**
+ * `FreeTimeResponse` : franchise calculée par le serveur à la date du jour. Le jour de départ compte
+ * comme premier jour gratuit.
+ */
+export interface FreeTime {
+  status: FreeTimeStatus;
+  lastFreeDay: IsoDate | null;
+  /** 0 le dernier jour gratuit ; null si la période est terminée ou dépassée. */
+  daysRemaining: number | null;
+  daysExceeded: number | null;
+  /** Jours dépassés × tarif journalier (FCFA) ; null sans tarif. */
+  penaltyAmount: number | null;
+}
+
 /** `DossierContainerResponse` : rattachement d'un conteneur à un dossier. */
 export interface DossierContainer {
   id: Uuid;
@@ -155,7 +226,51 @@ export interface DossierContainer {
   goodsDescription: string | null;
   grossWeightKg: number | null;
   packageCount: number | null;
+  dischargeDate: IsoDate | null;
+  demurrageFreeDays: number | null;
+  demurrageDailyRate: number | null;
+  portExitDate: IsoDate | null;
+  detentionFreeDays: number | null;
+  detentionDailyRate: number | null;
+  emptyReturnDate: IsoDate | null;
+  demurrage: FreeTime;
+  detention: FreeTime;
   createdAt: IsoInstant;
+  updatedAt: IsoInstant;
+  version: number;
+}
+
+/** `FreeTimeAlertResponse` : conteneur dont la franchise arrive à échéance ou est dépassée. */
+export interface FreeTimeAlert {
+  associationId: Uuid;
+  containerId: Uuid;
+  containerNumber: string;
+  dossierId: Uuid;
+  dossierNumber: string;
+  dossierStatus: DossierStatus;
+  /** Déclaration du dossier en circuit rouge, sans mainlevée. */
+  redCircuit: boolean;
+  kind: FreeTimeKind;
+  status: Extract<FreeTimeStatus, 'EXPIRING' | 'EXCEEDED'>;
+  /** Jours de franchise accordés pour cette période. */
+  freeDays: number;
+  lastFreeDay: IsoDate;
+  daysRemaining: number | null;
+  daysExceeded: number;
+  dailyRate: number | null;
+  penaltyAmount: number | null;
+}
+
+/** `ShippingLineFreeTimeResponse` : franchise habituelle d'une compagnie maritime. */
+export interface ShippingLineFreeTime {
+  id: Uuid;
+  shippingLine: string;
+  demurrageFreeDays: number;
+  /** FCFA par jour ; null si non renseigné. */
+  demurrageDailyRate: number | null;
+  detentionFreeDays: number;
+  detentionDailyRate: number | null;
+  notes: string | null;
   updatedAt: IsoInstant;
   version: number;
 }
@@ -194,7 +309,14 @@ export interface DossierFee {
   feeType: FeeType;
   /** Précision lorsque feeType = OTHER ; null sinon. */
   feeTypeOther: string | null;
+  /** Total ; pour une facture BAD / BSC, somme des deux montants. */
   amount: number;
+  /** Facture BAD / BSC d'un import : montant BAD ; null sinon. */
+  badAmount: number | null;
+  /** Facture BAD / BSC d'un import : montant BSC (facultatif) ; null sinon. */
+  bscAmount: number | null;
+  /** Facture BAD / BSC d'un import : traitement du BESC ; null sinon. */
+  bescStatus: BescStatus | null;
   currency: string;
   reference: string | null;
   payee: string | null;
@@ -202,6 +324,8 @@ export interface DossierFee {
   paymentStatus: FeePaymentStatus;
   paidDate: IsoDate | null;
   notes: string | null;
+  /** Renvois de la facture BAD / BSC, du plus ancien au plus récent ; vide sinon. */
+  returns: BadReturn[];
   /** Vrai tant que le frais n'est pas réglé. */
   deletable: boolean;
   createdAt: IsoInstant;
@@ -209,7 +333,7 @@ export interface DossierFee {
   version: number;
 }
 
-export type AttachmentOwnerType = 'DECLARATION' | 'BILL_OF_LADING' | 'FEE';
+export type AttachmentOwnerType = 'DECLARATION' | 'BILL_OF_LADING' | 'AIR_WAYBILL' | 'FEE';
 
 /** `AttachmentResponse` : PDF, PNG ou JPEG rattaché à une déclaration, un BL ou un frais. */
 export interface Attachment {

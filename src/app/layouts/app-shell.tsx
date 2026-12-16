@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { useAuth, useCurrentUser } from '@/features/auth/auth-context';
 import { paths } from '@/app/router/paths';
 import { cn } from '@/lib/utils';
+import { FreeTimeNotifier } from '@/features/transit/components/free-time-notifier';
 import { GlobalSearch } from '@/features/transit/components/global-search';
 import { Permissions } from '@/features/auth/permissions';
 import { Breadcrumb } from './breadcrumb';
@@ -93,6 +94,7 @@ export function AppShell() {
         collapsed ? 'lg:pl-[88px]' : 'lg:pl-72',
       )}
     >
+      {can({ allOf: [Permissions.TRANSIT_DOSSIER_READ] }) && <FreeTimeNotifier />}
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-40 hidden transition-[width] duration-300 lg:block',

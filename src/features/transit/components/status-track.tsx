@@ -4,7 +4,7 @@ import { DOSSIER_STATUS } from '../constants';
 import type { DossierStatus } from '../types';
 
 /** Parcours nominal d'un dossier ; « Bloqué » et « Annulé » sont signalés à part. */
-const MAIN_PATH: readonly DossierStatus[] = ['DRAFT', 'OPEN', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
+const MAIN_PATH: readonly DossierStatus[] = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
 
 /** Étapes du cycle de vie, l'étape courante mise en évidence. */
 export function StatusTrack({ status }: { status: DossierStatus }) {

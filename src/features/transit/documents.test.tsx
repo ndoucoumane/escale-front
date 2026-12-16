@@ -5,12 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http } from '@/lib/api/http-client';
 import { businessToday } from '@/lib/business-calendar';
 import { envelope, pageOf, problem, renderApp } from '@/test/render-app';
+import { AirWaybillsTab } from './components/documents/air-waybills-tab';
 import { BillsOfLadingTab } from './components/documents/bills-of-lading-tab';
 import { ContainersTab } from './components/documents/containers-tab';
 import { DeclarationsTab } from './components/documents/declarations-tab';
 import { FeesTab } from './components/documents/fees-tab';
 import { TeamTab } from './components/documents/team-tab';
-import type { Attachment, BillOfLading, Container, CustomsDeclaration, DossierFee } from './types';
+import type {
+  AirWaybill,
+  Attachment,
+  BillOfLading,
+  Container,
+  CustomsDeclaration,
+  DossierContainer,
+  DossierFee,
+  FreeTime,
+} from './types';
 
 const D = 'd-1';
 const routeFor = (element: React.ReactElement) => [{ path: '/', element }];
@@ -41,6 +51,9 @@ const fee = (overrides: Partial<DossierFee>): DossierFee => ({
   feeType: 'PORT_TAX',
   feeTypeOther: null,
   amount: 100000,
+  badAmount: null,
+  bscAmount: null,
+  bescStatus: null,
   currency: 'XOF',
   reference: 'Q-001',
   payee: 'Port autonome de Dakar',
@@ -48,6 +61,7 @@ const fee = (overrides: Partial<DossierFee>): DossierFee => ({
   paymentStatus: 'TO_PAY',
   paidDate: null,
   notes: null,
+  returns: [],
   deletable: true,
   createdAt: '2026-12-01T10:00:00Z',
   updatedAt: '2026-12-01T10:00:00Z',
@@ -64,6 +78,48 @@ const attachment = (overrides: Partial<Attachment>): Attachment => ({
   sizeBytes: 250_000,
   sha256: '0'.repeat(64),
   createdAt: '2026-12-01T10:00:00Z',
+  ...overrides,
+});
+
+const notTracked: FreeTime = {
+  status: 'NOT_TRACKED',
+  lastFreeDay: null,
+  daysRemaining: null,
+  daysExceeded: null,
+  penaltyAmount: null,
+};
+const noFreeTime = {
+  dischargeDate: null,
+  demurrageFreeDays: null,
+  demurrageDailyRate: null,
+  portExitDate: null,
+  detentionFreeDays: null,
+  detentionDailyRate: null,
+  emptyReturnDate: null,
+  demurrage: notTracked,
+  detention: notTracked,
+};
+
+const association = (number: string, overrides: Partial<DossierContainer> = {}): DossierContainer => ({
+  id: `a-${number}`,
+  dossierId: D,
+  container: {
+    id: `k-${number}`,
+    containerNumber: number,
+    containerType: 'DRY',
+    sizeFeet: 40,
+    tareWeightKg: null,
+    maxWeightKg: null,
+    createdAt: '2026-11-01T10:00:00Z',
+  },
+  sealNumber: null,
+  goodsDescription: null,
+  grossWeightKg: null,
+  packageCount: null,
+  ...noFreeTime,
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-01T10:00:00Z',
+  version: 0,
   ...overrides,
 });
 
@@ -232,14 +288,13 @@ describe('Documents du dossier', () => {
     expect(apiMock.history.post).toHaveLength(0);
   });
 
-  it('affiche les types de BL en français et envoie les valeurs techniques', async () => {
+  it('propose les types de BL d’Escale et envoie les valeurs techniques', async () => {
     const house: BillOfLading = {
       id: 'bl-1',
       dossierId: D,
       dossierNumber: 'ESC-2026-00001',
       blNumber: 'HBL001',
-      blType: 'HOUSE',
-      blTypeOther: null,
+      blType: 'COPY',
       shippingCompany: null,
       vesselName: null,
       portOfLoading: null,
@@ -253,7 +308,7 @@ describe('Documents du dossier', () => {
       version: 4,
     };
     apiMock.onGet(`/transit/dossiers/${D}/bills-of-lading`).reply(200, envelope([house]));
-    apiMock.onPut('/transit/bills-of-lading/bl-1').reply(200, envelope({ ...house, blType: 'MASTER' }));
+    apiMock.onPut('/transit/bills-of-lading/bl-1').reply(200, envelope({ ...house, blType: 'ORIGINAL' }));
     renderApp({
       permissions: [],
       routes: routeFor(<BillsOfLadingTab dossierId={D} canEdit />),
@@ -261,71 +316,24 @@ describe('Documents du dossier', () => {
     });
 
     const ue = userEvent.setup();
-    expect(await screen.findByText('Maison (House)')).toBeInTheDocument();
+    expect(await screen.findByText('Copie')).toBeInTheDocument();
     await ue.click(screen.getByRole('button', { name: 'Actions sur HBL001' }));
     await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
     const dialog = await screen.findByRole('dialog');
     // Valeur enregistrée préremplie avec son libellé complet.
     const typeField = within(dialog).getByLabelText(/Type de connaissement \(BL\)/);
-    expect(typeField).toHaveTextContent('Connaissement maison (House Bill of Lading)');
+    expect(typeField).toHaveTextContent('Copie de BL');
 
     await ue.click(typeField);
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
-    expect(options).toEqual([
-      'Connaissement principal (Master Bill of Lading)',
-      'Connaissement maison (House Bill of Lading)',
-      'Autre',
-    ]);
-    await ue.click(screen.getByRole('option', { name: 'Connaissement principal (Master Bill of Lading)' }));
+    expect(options).toEqual(['BL original', 'Sea Waybill', 'Copie de BL']);
+    await ue.click(screen.getByRole('option', { name: 'BL original' }));
     await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
 
     await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
-    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
-      blType: 'MASTER',
-      blTypeOther: null,
-      version: 4,
-    });
-  });
-
-  it('exige la précision du type « Autre » et l’efface si l’on change de type', async () => {
-    apiMock.onGet(`/transit/dossiers/${D}/bills-of-lading`).reply(200, envelope([]));
-    apiMock.onPost(`/transit/dossiers/${D}/bills-of-lading`).reply(201, envelope({ id: 'bl-9' }));
-    renderApp({
-      permissions: [],
-      routes: routeFor(<BillsOfLadingTab dossierId={D} canEdit />),
-      initialPath: '/',
-    });
-
-    const ue = userEvent.setup();
-    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
-    const dialog = await screen.findByRole('dialog');
-    await ue.type(within(dialog).getByLabelText(/N° de BL/), 'SWB001');
-    expect(within(dialog).queryByLabelText(/Précisez le type/)).not.toBeInTheDocument();
-
-    const chooseType = async (label: string) => {
-      await ue.click(within(dialog).getByLabelText(/Type de connaissement \(BL\)/));
-      await ue.click(await screen.findByRole('option', { name: label }));
-    };
-    await chooseType('Autre');
-    const precision = within(dialog).getByPlaceholderText('Saisissez le type de connaissement');
-    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le BL' }));
-    expect(await within(dialog).findByText('Précisez le type de connaissement.')).toBeInTheDocument();
-    expect(apiMock.history.post).toHaveLength(0);
-
-    // Quitter « Autre » masque et vide la précision ; y revenir repart d'un champ vide.
-    await ue.type(precision, 'Sea Waybill');
-    await chooseType('Connaissement maison (House Bill of Lading)');
-    expect(within(dialog).queryByLabelText(/Précisez le type/)).not.toBeInTheDocument();
-    await chooseType('Autre');
-    expect(within(dialog).getByPlaceholderText('Saisissez le type de connaissement')).toHaveValue('');
-
-    await ue.type(within(dialog).getByPlaceholderText('Saisissez le type de connaissement'), 'Sea Waybill');
-    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le BL' }));
-    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
-    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
-      blType: 'OTHER',
-      blTypeOther: 'Sea Waybill',
-    });
+    const sent = JSON.parse(apiMock.history.put[0]?.data as string) as Record<string, unknown>;
+    expect(sent).toMatchObject({ blType: 'ORIGINAL', version: 4 });
+    expect(sent).not.toHaveProperty('blTypeOther');
   });
 
   it('exige le lieu de paiement d’un fret payable ailleurs et l’efface pour les autres conditions', async () => {
@@ -366,6 +374,96 @@ describe('Documents du dossier', () => {
       freightTerms: 'PAYABLE_ELSEWHERE',
       freightPayableAt: 'Paris',
     });
+  });
+
+  it('ajoute une LTA et envoie numéro, vol, colis et poids', async () => {
+    const saved: AirWaybill = {
+      id: 'awb-1',
+      dossierId: D,
+      dossierNumber: 'ESC-2026-00001',
+      awbNumber: '057-12345675',
+      awbType: 'MASTER',
+      airline: 'Air France',
+      flightNumber: 'AF718',
+      airportOfDeparture: 'CDG',
+      airportOfDestination: 'DSS',
+      flightDate: null,
+      arrivalDate: null,
+      packageCount: 12,
+      grossWeightKg: 350.5,
+      chargeableWeightKg: 420,
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T10:00:00Z',
+      version: 0,
+    };
+    apiMock.onGet(`/transit/dossiers/${D}/air-waybills`).replyOnce(200, envelope([]));
+    apiMock.onPost(`/transit/dossiers/${D}/air-waybills`).reply(201, envelope(saved));
+    apiMock.onGet(`/transit/dossiers/${D}/air-waybills`).reply(200, envelope([saved]));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<AirWaybillsTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    expect(await screen.findByText('Aucune LTA')).toBeInTheDocument();
+    await ue.click(screen.getByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.click(within(dialog).getByLabelText(/Type de LTA/));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'LTA principale (MAWB)',
+      'LTA maison (HAWB)',
+    ]);
+    await ue.click(screen.getByRole('option', { name: 'LTA principale (MAWB)' }));
+    await ue.type(within(dialog).getByLabelText(/N° de LTA/), '057-12345675');
+    await ue.type(within(dialog).getByLabelText('Compagnie aérienne'), 'Air France');
+    await ue.type(within(dialog).getByLabelText('N° de vol'), 'AF 718');
+    await ue.type(within(dialog).getByLabelText('Aéroport de départ'), 'CDG');
+    await ue.type(within(dialog).getByLabelText("Aéroport d'arrivée"), 'DSS');
+    await ue.type(within(dialog).getByLabelText('Nombre de colis'), '12');
+    await ue.type(within(dialog).getByLabelText('Poids brut (kg)'), '350,5');
+    await ue.type(within(dialog).getByLabelText(/Poids taxable/), '420');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter la LTA' }));
+
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toEqual({
+      awbNumber: '057-12345675',
+      awbType: 'MASTER',
+      airline: 'Air France',
+      flightNumber: 'AF 718',
+      airportOfDeparture: 'CDG',
+      airportOfDestination: 'DSS',
+      flightDate: null,
+      arrivalDate: null,
+      packageCount: 12,
+      grossWeightKg: 350.5,
+      chargeableWeightKg: 420,
+    });
+    expect(await screen.findByRole('button', { name: '057-12345675' })).toBeInTheDocument();
+    expect(screen.getByText('MAWB')).toBeInTheDocument();
+    expect(screen.getByText('CDG → DSS')).toBeInTheDocument();
+  });
+
+  it('refuse un poids taxable inférieur au poids brut', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/air-waybills`).reply(200, envelope([]));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<AirWaybillsTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.type(within(dialog).getByLabelText(/N° de LTA/), '057-1');
+    await ue.type(within(dialog).getByLabelText('Poids brut (kg)'), '500');
+    await ue.type(within(dialog).getByLabelText(/Poids taxable/), '499');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter la LTA' }));
+
+    expect(
+      await within(dialog).findByText('Le poids taxable ne peut pas être inférieur au poids brut.'),
+    ).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
   });
 
   it('reprend les caractéristiques d’un conteneur déjà connu', async () => {
@@ -437,6 +535,7 @@ describe('Documents du dossier', () => {
           goodsDescription: null,
           grossWeightKg: null,
           packageCount: null,
+          ...noFreeTime,
           createdAt: '2026-12-01T10:00:00Z',
           updatedAt: '2026-12-01T10:00:00Z',
           version: 0,
@@ -497,6 +596,7 @@ describe('Documents du dossier', () => {
       goodsDescription: null,
       grossWeightKg: null,
       packageCount: null,
+      ...noFreeTime,
       createdAt: '2026-12-01T10:00:00Z',
       updatedAt: '2026-12-01T10:00:00Z',
       version: 0,
@@ -523,7 +623,7 @@ describe('Documents du dossier', () => {
     });
     await ue.click(await screen.findByRole('button', { name: 'Actions sur MSCU1234565' }));
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'Modifier le chargement',
+      'Modifier',
       'Détacher du dossier',
     ]);
     await ue.click(screen.getByRole('menuitem', { name: 'Détacher du dossier' }));
@@ -551,6 +651,7 @@ describe('Documents du dossier', () => {
           goodsDescription: null,
           grossWeightKg: null,
           packageCount: null,
+          ...noFreeTime,
           createdAt: '2026-12-01T10:00:00Z',
           updatedAt: '2026-12-01T10:00:00Z',
           version: 0,
@@ -570,6 +671,178 @@ describe('Documents du dossier', () => {
     await ue.click(await screen.findByText('SL-1'));
     expect(await screen.findByText('Fiche')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/conteneurs/k-2');
+  });
+
+  it('signale les franchises bientôt échues ou dépassées', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/containers`).reply(
+      200,
+      envelope([
+        association('MSCU1234565', {
+          dischargeDate: '2026-12-07',
+          demurrageFreeDays: 10,
+          demurrage: {
+            status: 'EXPIRING',
+            lastFreeDay: '2026-12-16',
+            daysRemaining: 2,
+            daysExceeded: 0,
+            penaltyAmount: 0,
+          },
+        }),
+        association('CSQU3054383', {
+          demurrage: {
+            status: 'ENDED_IN_TIME',
+            lastFreeDay: '2026-12-01',
+            daysRemaining: null,
+            daysExceeded: 0,
+            penaltyAmount: null,
+          },
+          detention: {
+            status: 'EXCEEDED',
+            lastFreeDay: '2026-12-08',
+            daysRemaining: null,
+            daysExceeded: 3,
+            penaltyAmount: 75000,
+          },
+        }),
+        association('TGHU1234560'),
+      ]),
+    );
+    renderApp({
+      permissions: [],
+      routes: routeFor(<ContainersTab dossierId={D} canEdit={false} />),
+      initialPath: '/',
+    });
+
+    const warning = await screen.findByRole('alert');
+    expect(within(warning).getByText('Franchise dépassée')).toBeInTheDocument();
+    expect(warning).toHaveTextContent(
+      /MSCU1234565 · surestaries : plus que 2 jours \(jusqu'au 16\/12\/2026\)/,
+    );
+    expect(warning).toHaveTextContent(
+      /CSQU3054383 · détention : dépassée de 3 jours, soit 75\s000\sF\s?CFA à ce jour/,
+    );
+    expect(screen.getByText('Surestaries · Plus que 2 jours')).toBeInTheDocument();
+    expect(screen.getByText('Surestaries · Dans la franchise')).toBeInTheDocument();
+    expect(screen.getByText('Détention · Dépassée de 3 jours')).toBeInTheDocument();
+    expect(screen.getByText('Non suivie')).toBeInTheDocument();
+  });
+
+  it('enregistre la franchise d’un conteneur dans l’ordre du parcours', async () => {
+    apiMock.onGet(`/transit/dossiers/${D}/containers`).reply(200, envelope([association('MSCU1234565')]));
+    apiMock
+      .onPut(`/transit/dossiers/${D}/containers/a-MSCU1234565`)
+      .reply(200, envelope(association('MSCU1234565')));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<ContainersTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur MSCU1234565' }));
+    await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Retour à vide sans sortie du port : refusé avant tout envoi.
+    await ue.click(within(dialog).getByLabelText('Retour du vide au dépôt'));
+    await ue.keyboard('{Enter}');
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    expect(await within(dialog).findByText("Renseignez d'abord la sortie du port.")).toBeInTheDocument();
+    expect(apiMock.history.put).toHaveLength(0);
+
+    await ue.click(within(dialog).getByRole('button', { name: 'Effacer la date' }));
+    await ue.click(within(dialog).getByLabelText('Débarquement au port'));
+    await ue.keyboard('{Enter}');
+    await ue.type(within(dialog).getByLabelText('Franchise surestaries (jours)'), '10');
+    await ue.type(within(dialog).getByLabelText('Surestaries par jour (FCFA)'), '25 000');
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
+      dischargeDate: businessToday(),
+      demurrageFreeDays: 10,
+      demurrageDailyRate: 25000,
+      portExitDate: null,
+      detentionFreeDays: null,
+      emptyReturnDate: null,
+      version: 0,
+    });
+  });
+
+  it('préremplit la franchise avec la grille de l’armateur et l’arrivée du BL', async () => {
+    const today = businessToday();
+    apiMock
+      .onGet(`/transit/dossiers/${D}`)
+      .reply(200, envelope({ id: D, shippingLine: 'MSC', arrivalDate: null }));
+    apiMock
+      .onGet(`/transit/dossiers/${D}/bills-of-lading`)
+      .reply(
+        200,
+        envelope([{ id: 'bl-1', blNumber: 'MEDU123', arrivalDate: today, shippingCompany: 'MSC' }]),
+      );
+    apiMock.onGet('/transit/free-time-grid').reply(
+      200,
+      envelope([
+        {
+          id: 'g-1',
+          shippingLine: 'msc',
+          demurrageFreeDays: 10,
+          demurrageDailyRate: 25000,
+          detentionFreeDays: 7,
+          detentionDailyRate: 15000,
+          notes: null,
+          updatedAt: '2026-12-01T10:00:00Z',
+          version: 0,
+        },
+      ]),
+    );
+    apiMock.onGet(`/transit/dossiers/${D}/containers`).reply(200, envelope([association('MSCU1234565')]));
+    apiMock.onGet('/transit/containers/search').reply(200, pageOf([]));
+    apiMock.onPost(`/transit/dossiers/${D}/containers`).reply(201, envelope(association('CSQU3054383')));
+    apiMock
+      .onPut(`/transit/dossiers/${D}/containers/a-MSCU1234565`)
+      .reply(200, envelope(association('MSCU1234565')));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<ContainersTab dossierId={D} canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Rattacher' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/Franchise préremplie avec la grille msc/)).toHaveTextContent(
+      /Débarquement prérempli avec l'arrivée du BL MEDU123/,
+    );
+    expect(within(dialog).getByLabelText('Franchise surestaries (jours)')).toHaveValue('10');
+    expect(within(dialog).getByLabelText('Détention par jour (FCFA)')).toHaveValue('15000');
+
+    await ue.type(within(dialog).getByLabelText(/N° de conteneur/), 'CSQU3054383');
+    await ue.click(within(dialog).getByRole('button', { name: 'Rattacher' }));
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
+      dischargeDate: today,
+      demurrageFreeDays: 10,
+      demurrageDailyRate: 25000,
+      detentionFreeDays: 7,
+      detentionDailyRate: 15000,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Conteneur déjà rattaché sans franchise : la grille s'applique d'un clic.
+    await ue.click(screen.getByRole('button', { name: 'Actions sur MSCU1234565' }));
+    await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Franchise surestaries (jours)')).toHaveValue('');
+    await ue.click(within(dialog).getByRole('button', { name: 'Appliquer la grille msc' }));
+    expect(within(dialog).getByLabelText('Franchise surestaries (jours)')).toHaveValue('10');
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
+      dischargeDate: today,
+      demurrageFreeDays: 10,
+      detentionFreeDays: 7,
+    });
   });
 
   it('signale un numéro de conteneur mal formé', async () => {
@@ -625,7 +898,7 @@ describe('Documents du dossier', () => {
     );
     renderApp({
       permissions: [],
-      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      routes: routeFor(<FeesTab dossierId={D} dossierType="EXPORT" canEdit />),
       initialPath: '/',
     });
 
@@ -637,11 +910,15 @@ describe('Documents du dossier', () => {
     await ue.click(within(dialog).getByLabelText(/Type de frais/));
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
       'Facture BAD',
+      'Frais de LTA',
       'Taxe de port',
       'Manutention',
       'BSC',
       'Escorte',
       'Brigade',
+      'Surestaries',
+      'Détention',
+      'Magasinage',
       'Autre',
     ]);
     await ue.click(screen.getByRole('option', { name: 'Taxe de port' }));
@@ -654,6 +931,9 @@ describe('Documents du dossier', () => {
       feeType: 'PORT_TAX',
       feeTypeOther: null,
       amount: 100000,
+      badAmount: null,
+      bscAmount: null,
+      bescStatus: null,
       currency: 'XOF',
       reference: 'Q-001',
       payee: null,
@@ -672,11 +952,203 @@ describe('Documents du dossier', () => {
     expect(plain(screen.getByText(/^Total/).nextElementSibling?.textContent)).toBe('150 000,50 F CFA');
   });
 
+  it('saisit la facture BAD / BSC d’un import avec ses deux montants et le statut du BESC', async () => {
+    const badBsc = fee({
+      feeType: 'BAD_INVOICE',
+      amount: 475000,
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'IN_PROGRESS',
+    });
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).replyOnce(200, envelope([]));
+    apiMock.onPost(`/transit/dossiers/${D}/fees`).reply(201, envelope(badBsc));
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([badBsc]));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} dossierType="IMPORT" canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Ajouter' }));
+    const dialog = await screen.findByRole('dialog');
+    await ue.click(within(dialog).getByLabelText(/Type de frais/));
+    const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(options[0]).toBe('Facture BAD / BSC');
+    expect(options).not.toContain('Facture BAD');
+    await ue.click(screen.getByRole('option', { name: 'Facture BAD / BSC' }));
+
+    // Montants BAD et BSC à la place du montant unique ; le BESC démarre « En cours ».
+    expect(within(dialog).queryByLabelText(/^Montant\s*\*?$/)).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Statut du BESC/)).toHaveTextContent('En cours');
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le frais' }));
+    expect(await within(dialog).findByText('Saisissez le montant de la facture BAD.')).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+
+    await ue.type(within(dialog).getByLabelText(/Montant BAD/), '450 000');
+    await ue.type(within(dialog).getByLabelText(/Montant BSC/), '25 000');
+    expect(plain(within(dialog).getByText('Total BAD + BSC').nextElementSibling?.textContent)).toBe(
+      '475 000 F CFA',
+    );
+    await ue.click(within(dialog).getByRole('button', { name: 'Ajouter le frais' }));
+
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toMatchObject({
+      feeType: 'BAD_INVOICE',
+      amount: null,
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'IN_PROGRESS',
+    });
+    expect(await screen.findByRole('button', { name: 'Facture BAD / BSC' })).toBeInTheDocument();
+    expect(screen.getByText('En cours')).toBeInTheDocument();
+  });
+
+  it('passe le BESC à « Validé » une fois traité par la douane ou le COSEC', async () => {
+    const badBsc = fee({
+      feeType: 'BAD_INVOICE',
+      amount: 475000,
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'IN_PROGRESS',
+    });
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([badBsc]));
+    apiMock.onPut('/transit/fees/fee-1').reply(200, envelope({ ...badBsc, bescStatus: 'VALIDATED' }));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} dossierType="IMPORT" canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur Facture BAD / BSC' }));
+    await ue.click(await screen.findByRole('menuitem', { name: 'Modifier' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/Montant BAD/)).toHaveValue('450000');
+    expect(within(dialog).getByLabelText(/Montant BSC/)).toHaveValue('25000');
+    await ue.click(within(dialog).getByLabelText(/Statut du BESC/));
+    await ue.click(await screen.findByRole('option', { name: 'Validé' }));
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(apiMock.history.put).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.put[0]?.data as string)).toMatchObject({
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'VALIDATED',
+      version: 2,
+    });
+  });
+
+  it('signale le renvoi d’une facture BAD / BSC avec son motif', async () => {
+    const badBsc = fee({
+      feeType: 'BAD_INVOICE',
+      reference: 'BAD-77',
+      amount: 475000,
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'IN_PROGRESS',
+    });
+    apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([badBsc]));
+    apiMock.onPost('/transit/fees/fee-1/returns').reply(200, envelope({ ...badBsc, bescStatus: 'RETURNED' }));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} dossierType="IMPORT" canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    await ue.click(await screen.findByRole('button', { name: 'Actions sur Facture BAD / BSC' }));
+    expect(screen.queryByRole('menuitem', { name: 'Marquer resoumis' })).not.toBeInTheDocument();
+    await ue.click(await screen.findByRole('menuitem', { name: 'Signaler un renvoi' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/Renvoyé par/)).toHaveTextContent('Douane');
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer le renvoi' }));
+    expect(
+      await within(dialog).findByText('Indiquez ce qu’il manque pour valider la facture.'),
+    ).toBeInTheDocument();
+    expect(apiMock.history.post).toHaveLength(0);
+
+    await ue.click(within(dialog).getByLabelText(/Renvoyé par/));
+    await ue.click(await screen.findByRole('option', { name: 'COSEC' }));
+    await ue.type(within(dialog).getByLabelText(/Motif du renvoi/), 'Facture commerciale non signée');
+    await ue.click(within(dialog).getByRole('button', { name: 'Enregistrer le renvoi' }));
+
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toEqual({
+      returnedOn: businessToday(),
+      returnedBy: 'COSEC',
+      reason: 'Facture commerciale non signée',
+    });
+  });
+
+  it('liste les BAD renvoyés avec leur motif et marque une facture resoumise', async () => {
+    const returned = fee({
+      feeType: 'BAD_INVOICE',
+      reference: 'BAD-77',
+      amount: 475000,
+      badAmount: 450000,
+      bscAmount: 25000,
+      bescStatus: 'RETURNED',
+      returns: [
+        {
+          id: 'r-1',
+          returnedOn: '2026-11-20',
+          returnedBy: 'COSEC',
+          reason: 'BESC incomplet',
+          resubmittedOn: '2026-11-22',
+          createdAt: '2026-11-20T10:00:00Z',
+        },
+        {
+          id: 'r-2',
+          returnedOn: '2026-12-01',
+          returnedBy: 'CUSTOMS',
+          reason: 'Facture commerciale non signée',
+          resubmittedOn: null,
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    });
+    apiMock
+      .onGet(`/transit/dossiers/${D}/fees`)
+      .reply(200, envelope([returned, fee({ id: 'fee-2', feeType: 'HANDLING' })]));
+    apiMock
+      .onPost('/transit/fees/fee-1/resubmission')
+      .reply(200, envelope({ ...returned, bescStatus: 'IN_PROGRESS' }));
+    renderApp({
+      permissions: [],
+      routes: routeFor(<FeesTab dossierId={D} dossierType="IMPORT" canEdit />),
+      initialPath: '/',
+    });
+
+    const ue = userEvent.setup();
+    const tab = await screen.findByRole('tab', { name: /BAD renvoyés/ });
+    expect(tab).toHaveTextContent('1');
+    await ue.click(tab);
+    const panel = screen.getByRole('tabpanel');
+    const rows = within(panel).getAllByRole('row').slice(1);
+    // Renvoi en attente d'abord, puis l'historique.
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Facture commerciale non signée');
+    expect(rows[0]).toHaveTextContent('Douane');
+    expect(rows[0]).toHaveTextContent('À compléter');
+    expect(rows[1]).toHaveTextContent('BESC incomplet');
+    expect(rows[1]).toHaveTextContent('Resoumis le 22/11/2026');
+    expect(within(panel).queryByText('Manutention')).not.toBeInTheDocument();
+
+    await ue.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Marquer resoumis' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Facture commerciale non signée');
+    await ue.click(within(dialog).getByRole('button', { name: 'Marquer resoumis' }));
+
+    await waitFor(() => expect(apiMock.history.post).toHaveLength(1));
+    expect(JSON.parse(apiMock.history.post[0]?.data as string)).toEqual({ resubmittedOn: businessToday() });
+  });
+
   it('exige la précision du type « Autre » et la date de paiement d’un frais réglé', async () => {
     apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([]));
     renderApp({
       permissions: [],
-      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      routes: routeFor(<FeesTab dossierId={D} dossierType="EXPORT" canEdit />),
       initialPath: '/',
     });
 
@@ -714,7 +1186,7 @@ describe('Documents du dossier', () => {
     apiMock.onPut('/transit/fees/fee-1').reply(200, envelope(fee({ paymentStatus: 'PAID' })));
     renderApp({
       permissions: [],
-      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      routes: routeFor(<FeesTab dossierId={D} dossierType="EXPORT" canEdit />),
       initialPath: '/',
     });
 
@@ -747,7 +1219,7 @@ describe('Documents du dossier', () => {
     apiMock.onGet(`/transit/dossiers/${D}/fees`).reply(200, envelope([fee({})]));
     renderApp({
       permissions: [],
-      routes: routeFor(<FeesTab dossierId={D} canEdit={false} />),
+      routes: routeFor(<FeesTab dossierId={D} dossierType="EXPORT" canEdit={false} />),
       initialPath: '/',
     });
 
@@ -766,7 +1238,7 @@ describe('Documents du dossier', () => {
     apiMock.onPost('/transit/fees/fee-1/attachments').reply(201, envelope(attachment({})));
     renderApp({
       permissions: [],
-      routes: routeFor(<FeesTab dossierId={D} canEdit />),
+      routes: routeFor(<FeesTab dossierId={D} dossierType="EXPORT" canEdit />),
       initialPath: '/',
     });
 
@@ -799,8 +1271,7 @@ describe('Documents du dossier', () => {
       dossierId: D,
       dossierNumber: 'ESC-2026-00001',
       blNumber: 'MEDU1',
-      blType: 'MASTER',
-      blTypeOther: null,
+      blType: 'ORIGINAL',
       shippingCompany: null,
       vesselName: null,
       portOfLoading: null,

@@ -39,7 +39,7 @@ export default function DossierCreatePage() {
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <PageHeader
         title="Nouveau dossier"
-        description="Le dossier est créé en brouillon ; ouvrez-le ensuite pour démarrer son traitement."
+        description="Le dossier est ouvert dès sa création ; démarrez ensuite son traitement."
       />
       <DossierForm
         initialClient={client}

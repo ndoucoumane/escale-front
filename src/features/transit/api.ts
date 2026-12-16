@@ -10,10 +10,11 @@ import type {
 
 /** Critères de `GET /transit/dossiers` (dates `AAAA-MM-JJ`, bornes incluses, fuseau métier). */
 export interface DossierSearchParams {
-  /** Fragments de numéro : dossier, déclaration, BL, conteneur. */
+  /** Fragments de numéro : dossier, déclaration, BL, LTA, conteneur. */
   dossierNumber?: string;
   declarationNumber?: string;
   blNumber?: string;
+  awbNumber?: string;
   containerNumber?: string;
   clientId?: Uuid;
   dossierType?: DossierType;

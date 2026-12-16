@@ -75,6 +75,60 @@ describe('Dossiers de transit', () => {
     expect(params.dossierNumber).toBeUndefined();
   });
 
+  it('recherche par numéro de LTA', async () => {
+    apiMock.onGet('/transit/dossiers').reply(200, pageOf([dossier]));
+    renderApp({
+      permissions: AGENT,
+      routes: [{ path: '/dossiers', element: <DossiersListPage /> }],
+      initialPath: '/dossiers?champ=lta&q=057-123',
+    });
+
+    expect(await screen.findByRole('link', { name: 'ESC-2026-00001' })).toBeInTheDocument();
+    expect(apiMock.history.get[0]?.params).toMatchObject({ awbNumber: '057-123' });
+  });
+
+  it('propose la LTA en aérien, le BL en maritime et les deux en multimodal', async () => {
+    const tabsFor = async (transportMode: TransitDossier['transportMode'], counts = [0, 0]) => {
+      apiMock.reset();
+      apiMock.onGet('/transit/dossiers/d-1/history').reply(200, envelope([]));
+      apiMock.onGet('/transit/dossiers/d-1').reply(200, envelope({ ...dossier, transportMode }));
+      apiMock.onGet('/transit/dossiers/d-1/summary').reply(
+        200,
+        envelope({
+          id: 'd-1',
+          dossierNumber: 'ESC-2026-00001',
+          status: 'IN_PROGRESS',
+          client: dossier.client,
+          activeAssignees: [],
+          declarations: { total: 0, byStatus: {} },
+          billOfLadingCount: counts[0],
+          airWaybillCount: counts[1],
+          containers: { count: 0, totalGrossWeightKg: null, totalPackages: 0 },
+          fees: [],
+          lastStatusChange: null,
+          createdAt: '2026-12-01T10:00:00Z',
+          closedAt: null,
+          archived: false,
+        }),
+      );
+      const view = renderApp({ permissions: AGENT, routes: detailRoutes, initialPath: '/dossiers/d-1' });
+      await screen.findByRole('tab', { name: 'Synthèse' });
+      // Les cartes de synthèse arrivent avec les compteurs : les onglets sont alors définitifs.
+      await screen.findByText('Agents affectés');
+      const names = screen.getAllByRole('tab').map((tab) => tab.textContent);
+      view.unmount();
+      return names;
+    };
+
+    expect(await tabsFor('AERIEN')).toEqual(expect.arrayContaining(['LTA']));
+    expect(await tabsFor('AERIEN')).not.toContain('Connaissements (BL)');
+    expect(await tabsFor('MARITIME')).toContain('Connaissements (BL)');
+    expect(await tabsFor('MARITIME')).not.toContain('LTA');
+    expect(await tabsFor('MULTIMODAL')).toEqual(expect.arrayContaining(['Connaissements (BL)', 'LTA']));
+    // Un BL saisi avant le passage en aérien reste accessible.
+    expect(await tabsFor('AERIEN', [1, 0])).toEqual(expect.arrayContaining(['Connaissements (BL)', 'LTA']));
+  });
+
   it("exige le client avant de passer à l'étape suivante", async () => {
     renderApp({
       permissions: AGENT,
@@ -153,35 +207,37 @@ describe('Dossiers de transit', () => {
     });
   });
 
-  it("réserve l'annulation aux responsables et exige un motif", async () => {
+  it('change le statut depuis la fenêtre dédiée, sans motif, selon les droits', async () => {
     apiMock.onGet('/transit/dossiers/d-1').reply(200, envelope(dossier));
     apiMock.onPatch('/transit/dossiers/d-1/status').reply(200, envelope({ ...dossier, status: 'CANCELLED' }));
 
     const agent = renderApp({ permissions: AGENT, routes: detailRoutes, initialPath: '/dossiers/d-1' });
     const ue = userEvent.setup();
-    expect(await screen.findByRole('button', { name: 'Marquer terminé' })).toBeInTheDocument();
-    await ue.click(screen.getByRole('button', { name: /Autres actions/ }));
-    expect(screen.queryByRole('menuitem', { name: 'Annuler le dossier' })).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Bloquer' })).toBeInTheDocument();
+    await ue.click(await screen.findByRole('button', { name: 'Marquer terminé' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Changer le statut' });
+    // Étape suivante présélectionnée ; statut actuel et annulation (responsables) non sélectionnables.
+    expect(within(dialog).getByRole('radio', { name: /^Terminé/ })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /^En cours/ })).toBeDisabled();
+    expect(within(dialog).getByRole('radio', { name: /^Annulé/ })).toBeDisabled();
+    expect(within(dialog).getByRole('radio', { name: /^Bloqué/ })).toBeEnabled();
+    expect(within(dialog).queryByLabelText(/Motif/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Valider : Terminé' })).toBeInTheDocument();
     agent.unmount();
 
     renderApp({ permissions: MANAGER, routes: detailRoutes, initialPath: '/dossiers/d-1' });
-    await ue.click(await screen.findByRole('button', { name: /Autres actions/ }));
-    await ue.click(screen.getByRole('menuitem', { name: 'Annuler le dossier' }));
-    const dialog = await screen.findByRole('dialog');
-    await ue.click(within(dialog).getByRole('button', { name: 'Confirmer' }));
-    expect(
-      await within(dialog).findByText('Le motif est obligatoire pour cette action.'),
-    ).toBeInTheDocument();
+    await ue.click(await screen.findByRole('button', { name: 'Marquer terminé' }));
+    dialog = await screen.findByRole('dialog', { name: 'Changer le statut' });
+    await ue.click(within(dialog).getByRole('radio', { name: /^Annulé/ }));
+    expect(within(dialog).getByText(/Action définitive/)).toBeInTheDocument();
+    await ue.click(within(dialog).getByRole('button', { name: 'Valider : Annulé' }));
 
-    await ue.type(within(dialog).getByLabelText(/Motif/), 'Client défaillant');
-    await ue.click(within(dialog).getByRole('button', { name: 'Confirmer' }));
     await waitFor(() => expect(apiMock.history.patch).toHaveLength(1));
     expect(JSON.parse(apiMock.history.patch[0]?.data as string)).toEqual({
       status: 'CANCELLED',
-      reason: 'Client défaillant',
+      reason: null,
       version: 2,
     });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it("propose l'archivage d'un dossier clôturé, sans modification", async () => {
@@ -192,7 +248,7 @@ describe('Dossiers de transit', () => {
 
     expect(await screen.findByRole('button', { name: 'Archiver' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Modifier/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Autres actions/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Changer le statut/ })).not.toBeInTheDocument();
   });
 
   it('ouvre directement un dossier depuis la recherche globale, sinon filtre la liste', async () => {

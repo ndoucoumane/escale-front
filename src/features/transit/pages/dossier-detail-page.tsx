@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, Pencil } from 'lucide-react';
+import { Archive, ArrowRightLeft, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/common/page-header';
 import { StatusBadge } from '@/components/common/status-badge';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
@@ -11,12 +11,6 @@ import { LoadingState } from '@/components/feedback/loading-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/features/auth/auth-context';
 import { Permissions } from '@/features/auth/permissions';
@@ -25,6 +19,8 @@ import { countryName } from '@/lib/countries';
 import { cn } from '@/lib/utils';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { dossierApi, dossierKeys } from '../api';
+import { documentApi, documentKeys } from '../documents-api';
+import { AirWaybillsTab } from '../components/documents/air-waybills-tab';
 import { BillsOfLadingTab } from '../components/documents/bills-of-lading-tab';
 import { ContainersTab } from '../components/documents/containers-tab';
 import { DeclarationsTab } from '../components/documents/declarations-tab';
@@ -40,12 +36,22 @@ import {
   statusActionLabel,
   statusChangeRequiresClose,
   TRANSPORT_MODE_LABELS,
+  transportDocuments,
 } from '../constants';
 import type { DossierStatus, TransitDossier } from '../types';
 
 /** Transitions « vers l'avant », proposées en bouton principal ; les autres vont dans le menu. */
-const FORWARD: readonly DossierStatus[] = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CLOSED'];
-const TABS = ['synthese', 'declarations', 'bl', 'conteneurs', 'frais', 'equipe', 'historique'] as const;
+const FORWARD: readonly DossierStatus[] = ['IN_PROGRESS', 'COMPLETED', 'CLOSED'];
+const TABS = [
+  'synthese',
+  'declarations',
+  'bl',
+  'lta',
+  'conteneurs',
+  'frais',
+  'equipe',
+  'historique',
+] as const;
 type Tab = (typeof TABS)[number];
 
 function Detail({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
@@ -153,11 +159,16 @@ export default function DossierDetailPage() {
   const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const [target, setTarget] = React.useState<DossierStatus | null>(null);
+  const [changingStatus, setChangingStatus] = React.useState(false);
   const [confirmArchive, setConfirmArchive] = React.useState(false);
   const dossier = useQuery({
     queryKey: dossierKeys.detail(dossierId),
     queryFn: () => dossierApi.get(dossierId),
+  });
+  // Nombre de BL et de LTA : un onglet reste visible tant qu'il contient des documents.
+  const summary = useQuery({
+    queryKey: documentKeys.summary(dossierId),
+    queryFn: () => documentApi.summary(dossierId),
   });
 
   const archive = useMutation({
@@ -170,12 +181,19 @@ export default function DossierDetailPage() {
     onSettled: () => setConfirmArchive(false),
   });
 
-  const requested = params.get('onglet') as Tab | null;
-  const tab: Tab = requested && TABS.includes(requested) ? requested : 'synthese';
-
   if (dossier.error) return <ErrorState error={dossier.error} onRetry={() => void dossier.refetch()} />;
   if (!dossier.data) return <LoadingState />;
   const current = dossier.data;
+
+  // LTA en aérien, BL en maritime, les deux en multimodal.
+  const documents = transportDocuments(current.transportMode, summary.data);
+  const hidden: readonly Tab[] = [
+    ...(documents.billsOfLading ? [] : (['bl'] as const)),
+    ...(documents.airWaybills ? [] : (['lta'] as const)),
+  ];
+  const requested = params.get('onglet') as Tab | null;
+  const tab: Tab =
+    requested && TABS.includes(requested) && !hidden.includes(requested) ? requested : 'synthese';
 
   const canUpdate = can({ allOf: [Permissions.TRANSIT_DOSSIER_UPDATE] });
   const canClose = can({ allOf: [Permissions.TRANSIT_DOSSIER_CLOSE] });
@@ -186,8 +204,7 @@ export default function DossierDetailPage() {
   const forward = FORWARD.find(
     (to) => transitions.includes(to) && !(current.status === 'COMPLETED' && to === 'IN_PROGRESS'),
   );
-  const others = transitions.filter((to) => to !== forward);
-  // Déclarations, BL et conteneurs : dossier modifiable (ni clôturé, ni annulé, ni archivé).
+  // Déclarations, BL, LTA et conteneurs : dossier modifiable (ni clôturé, ni annulé, ni archivé).
   const canEditDocuments = current.editable && canUpdate;
   // Frais : permission dédiée (le comptable les gère sans pouvoir modifier le reste du dossier).
   const canEditFees = current.editable && can({ allOf: [Permissions.TRANSIT_FEE_MANAGE] });
@@ -224,29 +241,11 @@ export default function DossierDetailPage() {
                 Archiver
               </Button>
             )}
-            {others.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline">
-                    Autres actions
-                    <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  {others.map((to) => (
-                    <DropdownMenuItem
-                      key={to}
-                      destructive={to === 'CANCELLED' || to === 'BLOCKED'}
-                      onSelect={() => setTarget(to)}
-                    >
-                      {statusActionLabel(current.status, to)}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {forward && (
-              <Button onClick={() => setTarget(forward)}>{statusActionLabel(current.status, forward)}</Button>
+            {transitions.length > 0 && (
+              <Button onClick={() => setChangingStatus(true)}>
+                <ArrowRightLeft />
+                {forward ? statusActionLabel(current.status, forward) : 'Changer le statut'}
+              </Button>
             )}
           </>
         }
@@ -258,8 +257,8 @@ export default function DossierDetailPage() {
 
       {current.status === 'BLOCKED' && (
         <InlineAlert tone="warning">
-          Dossier bloqué : le motif figure dans l'onglet Historique. Reprenez le traitement une fois le
-          blocage levé.
+          Dossier bloqué : reprenez le traitement une fois le blocage levé. Les changements de statut figurent
+          dans l'onglet Historique.
         </InlineAlert>
       )}
       {current.archived && (
@@ -280,7 +279,8 @@ export default function DossierDetailPage() {
           <TabsList>
             <TabsTrigger value="synthese">Synthèse</TabsTrigger>
             <TabsTrigger value="declarations">Déclarations</TabsTrigger>
-            <TabsTrigger value="bl">Connaissements (BL)</TabsTrigger>
+            {documents.billsOfLading && <TabsTrigger value="bl">Connaissements (BL)</TabsTrigger>}
+            {documents.airWaybills && <TabsTrigger value="lta">LTA</TabsTrigger>}
             <TabsTrigger value="conteneurs">Conteneurs</TabsTrigger>
             <TabsTrigger value="frais">Frais</TabsTrigger>
             <TabsTrigger value="equipe">Équipe</TabsTrigger>
@@ -288,20 +288,27 @@ export default function DossierDetailPage() {
           </TabsList>
         </div>
         <TabsContent value="synthese" className="space-y-6 pt-6">
-          <DossierFigures dossierId={current.id} onOpenTab={openTab} />
+          <DossierFigures dossierId={current.id} transportMode={current.transportMode} onOpenTab={openTab} />
           <DossierSummary dossier={current} />
         </TabsContent>
         <TabsContent value="declarations" className="pt-6">
           <DeclarationsTab dossierId={current.id} canEdit={canEditDocuments} />
         </TabsContent>
-        <TabsContent value="bl" className="pt-6">
-          <BillsOfLadingTab dossierId={current.id} canEdit={canEditDocuments} />
-        </TabsContent>
+        {documents.billsOfLading && (
+          <TabsContent value="bl" className="pt-6">
+            <BillsOfLadingTab dossierId={current.id} canEdit={canEditDocuments} />
+          </TabsContent>
+        )}
+        {documents.airWaybills && (
+          <TabsContent value="lta" className="pt-6">
+            <AirWaybillsTab dossierId={current.id} canEdit={canEditDocuments} />
+          </TabsContent>
+        )}
         <TabsContent value="conteneurs" className="pt-6">
           <ContainersTab dossierId={current.id} canEdit={canEditDocuments} />
         </TabsContent>
         <TabsContent value="frais" className="pt-6">
-          <FeesTab dossierId={current.id} canEdit={canEditFees} />
+          <FeesTab dossierId={current.id} dossierType={current.dossierType} canEdit={canEditFees} />
         </TabsContent>
         <TabsContent value="equipe" className="pt-6">
           <TeamTab dossierId={current.id} editable={current.editable} />
@@ -315,8 +322,10 @@ export default function DossierDetailPage() {
 
       <StatusChangeDialog
         dossier={current}
-        target={target}
-        onOpenChange={(open) => !open && setTarget(null)}
+        open={changingStatus}
+        initialTarget={forward ?? null}
+        canClose={canClose}
+        onOpenChange={setChangingStatus}
       />
       <ConfirmDialog
         open={confirmArchive}

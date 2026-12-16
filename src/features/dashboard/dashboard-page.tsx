@@ -1,5 +1,7 @@
-import { AlertOctagon, Building2, FolderKanban, LayoutDashboard, Timer } from 'lucide-react';
+import * as React from 'react';
+import { AlertOctagon, Building2, FolderKanban, LayoutDashboard, SearchX, Timer } from 'lucide-react';
 import { PageHeader } from '@/components/common/page-header';
+import { SearchInput } from '@/components/common/search-input';
 import { StatCard } from '@/components/common/stat-card';
 import { EmptyState } from '@/components/feedback/empty-state';
 import { ErrorState } from '@/components/feedback/error-state';
@@ -28,7 +30,8 @@ export default function DashboardPage() {
 
   const statusCounts = useStatusCounts(canReadDossiers);
   const monthly = useMonthlyCreations(canReadDossiers);
-  const recent = useRecentDossiers(canReadDossiers);
+  const [dossierNumber, setDossierNumber] = React.useState('');
+  const recent = useRecentDossiers(canReadDossiers, dossierNumber);
   const activeClients = useActiveClientCount(canReadClients);
 
   const counts = statusCounts.data;
@@ -145,10 +148,22 @@ export default function DashboardPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex-col sm:flex-row sm:items-center">
               <div>
                 <CardTitle>Derniers dossiers modifiés</CardTitle>
-                <CardDescription>Les dossiers mis à jour le plus récemment.</CardDescription>
+                <CardDescription>
+                  {dossierNumber
+                    ? `Dossiers dont le numéro contient « ${dossierNumber} », du plus récent au plus ancien.`
+                    : 'Les dossiers mis à jour le plus récemment.'}
+                </CardDescription>
+              </div>
+              <div className="w-full sm:w-72">
+                <SearchInput
+                  value={dossierNumber}
+                  onSearch={setDossierNumber}
+                  placeholder="N° de dossier, ex. 2026-00012"
+                  aria-label="Rechercher un dossier par numéro"
+                />
               </div>
             </CardHeader>
             {recent.error ? (
@@ -156,6 +171,13 @@ export default function DashboardPage() {
             ) : recent.data ? (
               recent.data.content.length > 0 ? (
                 <DossierTable dossiers={recent.data.content} />
+              ) : dossierNumber ? (
+                <EmptyState
+                  className="py-12"
+                  icon={<SearchX />}
+                  title="Aucun dossier ne correspond"
+                  description="Vérifiez le numéro saisi : un fragment suffit, ex. 00012."
+                />
               ) : (
                 <EmptyState
                   className="py-12"

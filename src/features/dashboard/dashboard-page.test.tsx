@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import MockAdapter from 'axios-mock-adapter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -76,6 +77,21 @@ describe('Tableau de bord', () => {
     expect(within(kpis).getByText('2')).toBeInTheDocument();
     expect(await within(kpis).findByText('12')).toBeInTheDocument();
     expect(await screen.findByText('Aucun dossier pour le moment')).toBeInTheDocument();
+  });
+
+  it('recherche les derniers dossiers par numéro', async () => {
+    renderDashboard(['TRANSIT_DOSSIER_READ']);
+    const ue = userEvent.setup();
+
+    await ue.type(screen.getByRole('searchbox', { name: 'Rechercher un dossier par numéro' }), '2026-00012');
+    // Recherche temporisée (350 ms) : marge pour une suite de tests chargée.
+    expect(
+      await screen.findByText('Aucun dossier ne correspond', undefined, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const search = apiMock.history.get.find(
+      (request) => (request.params as { dossierNumber?: string } | undefined)?.dossierNumber,
+    );
+    expect(search?.params).toMatchObject({ dossierNumber: '2026-00012', size: 6 });
   });
 
   it("n'interroge pas l'API sans la permission de lecture des dossiers", () => {

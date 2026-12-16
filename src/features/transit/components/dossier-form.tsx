@@ -133,7 +133,7 @@ const STEPS = [
   {
     title: 'Client et nature du dossier',
     description: 'Client, objet et type',
-    intro: 'Le numéro est attribué à la création ; le dossier démarre en brouillon.',
+    intro: 'Le numéro est attribué à la création ; le dossier démarre au statut Ouvert.',
     icon: <Building2 />,
     fields: ['client', 'subject', 'dossierType', 'transportMode', 'operationType', 'goodsDescription'],
   },
